@@ -1,4 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
+import axios from 'axios';
 import { getDbPool } from '../db/connection.js';
 
 function toValidUuidOrNull(val: any): string | null {
@@ -916,33 +917,62 @@ export async function lookupGstinHandler(req: FastifyRequest, reply: FastifyRepl
       '38': 'Ladakh'
     };
 
-    const stateName = stateMap[stateCode] || 'Delhi';
+    let stateName = stateMap[stateCode] || 'Delhi';
     const pool = getDbPool();
 
     let legalName = '';
+    let tradeName = '';
     let address = '';
     let city = '';
     let pincode = '';
 
+    // 1. Primary Live GSTIN Lookup via gstinapi.in
     try {
-      const bizMatch = await pool.query(
-        `SELECT business_name, address, city, state, pincode FROM business_profile WHERE UPPER(gst_number) = $1 LIMIT 1`,
-        [cleanGstin]
-      );
-      if (bizMatch.rows.length > 0) {
-        const b = bizMatch.rows[0];
-        legalName = b.business_name || '';
-        address = b.address || '';
-        city = b.city || '';
-        pincode = b.pincode || '';
+      const gstApiKey = process.env.GSTIN_API_KEY || 'gak_ae6cdca3ec7543e3ba37d59b670593e8';
+      const apiRes = await axios.get(`https://www.gstinapi.in/v1/gstin/${cleanGstin}`, {
+        headers: { 'x-api-key': gstApiKey },
+        timeout: 8000
+      });
+
+      if (apiRes.data && apiRes.data.success && apiRes.data.data) {
+        const d = apiRes.data.data;
+        legalName = (d.legal_name || '').toString().trim();
+        tradeName = (d.trade_name || legalName || '').toString().trim();
+        address = (d.address || '').toString().trim();
+        city = (d.city || d.address_details?.city || d.address_details?.locality || '').toString().trim();
+        pincode = (d.pincode || d.address_details?.pincode || '').toString().trim();
+        if (d.address_details?.state) {
+          stateName = d.address_details.state.toString().trim();
+        }
       }
-    } catch (_) {}
+    } catch (apiErr: any) {
+      console.warn('gstinapi.in lookup fallback:', apiErr?.message || apiErr);
+    }
+
+    // 2. Fallback to local DB if external API didn't return data
+    if (!legalName && !address) {
+      try {
+        const bizMatch = await pool.query(
+          `SELECT business_name, owner_name, address, city, state, pincode FROM business_profile WHERE UPPER(gst_number) = $1 LIMIT 1`,
+          [cleanGstin]
+        );
+        if (bizMatch.rows.length > 0) {
+          const b = bizMatch.rows[0];
+          tradeName = b.business_name || '';
+          legalName = b.owner_name || b.business_name || '';
+          address = b.address || '';
+          city = b.city || '';
+          pincode = b.pincode || '';
+          if (b.state) stateName = b.state;
+        }
+      } catch (_) {}
+    }
 
     return reply.send({
       success: true,
       gstin: cleanGstin,
       legalName,
-      tradeName: legalName,
+      tradeName: tradeName || legalName,
       address,
       city,
       state: stateName,

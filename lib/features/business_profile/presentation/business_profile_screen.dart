@@ -159,6 +159,8 @@ class _BusinessProfileScreenState
   bool _isStaffCardMode = false;
   TeamMemberModel? _selectedStaffForCard;
   String _businessStatus = 'active'; // active, inactive, archived
+  bool _isLookingUpGst = false;
+  String _lastLookedUpGst = '';
 
   final List<String> _businessTypes = [
     'Retail Business',
@@ -400,6 +402,8 @@ class _BusinessProfileScreenState
 
     _ownerNameController = TextEditingController(text: state.userName);
     _gstController = TextEditingController(text: state.gstNumber);
+    _lastLookedUpGst = state.gstNumber.trim().toUpperCase();
+    _gstController.addListener(_onGstChanged);
     _phone1Controller = TextEditingController(text: state.phoneNumber);
     _phone2Controller = TextEditingController(text: state.phone2);
     _emailController = TextEditingController(text: state.email);
@@ -449,8 +453,70 @@ class _BusinessProfileScreenState
     _loadTeamData();
   }
 
+  void _onGstChanged() {
+    final clean = _gstController.text.trim().toUpperCase();
+    if (clean.length == 15 && clean != _lastLookedUpGst && !_isLookingUpGst) {
+      _lastLookedUpGst = clean;
+      _performGstLookup(clean);
+    }
+  }
+
+  Future<void> _performGstLookup(String gstin) async {
+    setState(() => _isLookingUpGst = true);
+    try {
+      final res = await ApiService.lookupGst(gstin);
+      if (!mounted) return;
+      if (res['success'] == true) {
+        final tradeName = (res['tradeName'] ?? '').toString().trim();
+        final legalName = (res['legalName'] ?? '').toString().trim();
+        final address = (res['address'] ?? '').toString().trim();
+        final city = (res['city'] ?? '').toString().trim();
+        final pincode = (res['pincode'] ?? '').toString().trim();
+        final stateName = (res['state'] ?? '').toString().trim();
+
+        setState(() {
+          if (tradeName.isNotEmpty || legalName.isNotEmpty) {
+            _businessNameController.text =
+                tradeName.isNotEmpty ? tradeName : legalName;
+          }
+          if (legalName.isNotEmpty || tradeName.isNotEmpty) {
+            _ownerNameController.text =
+                legalName.isNotEmpty ? legalName : tradeName;
+          }
+          if (address.isNotEmpty) {
+            _addressController.text = address;
+          }
+          if (city.isNotEmpty) {
+            _cityController.text = city;
+          }
+          if (pincode.isNotEmpty) {
+            _pincodeController.text = pincode;
+          }
+          if (stateName.isNotEmpty && _indianStatesAndUTs.contains(stateName)) {
+            _selectedState = stateName;
+          }
+        });
+
+        if (tradeName.isNotEmpty || legalName.isNotEmpty || address.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('GST details auto-filled from GSTIN!'),
+              backgroundColor: Colors.green,
+              behavior: SnackBarBehavior.floating,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _isLookingUpGst = false);
+    }
+  }
+
   @override
   void dispose() {
+    _gstController.removeListener(_onGstChanged);
     _cardPageController.dispose();
     _businessNameController.dispose();
     _ownerNameController.dispose();
@@ -1526,6 +1592,26 @@ class _BusinessProfileScreenState
           controller: _gstController,
           icon: Icons.receipt_long_outlined,
         ),
+        if (_isLookingUpGst) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Fetching business & address from GSTIN...',
+                style: JoynTypography.caption.copyWith(
+                  color: JoynColors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 8),
         _buildShowOnCardToggle(
           title: 'Show GSTIN on Card',
