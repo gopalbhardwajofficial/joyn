@@ -63,6 +63,6 @@ class DefaultFirebaseOptions {
     messagingSenderId: '1031382782366',
     projectId: 'joyn-app-31798',
     storageBucket: 'joyn-app-31798.firebasestorage.app',
-    iosBundleId: 'com.joyn.app',
+    iosBundleId: 'com.joynonline.app',
   );
 }

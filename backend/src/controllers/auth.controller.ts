@@ -62,13 +62,51 @@ export async function verifyOtpHandler(req: FastifyRequest, reply: FastifyReply)
     const accessToken = (req.server as any).jwt.sign(tokenPayload, { expiresIn: '15d' });
 
     // 5. Fetch Owned Businesses
-    const ownedRes = await pool.query(
+    let ownedRes = await pool.query(
       `SELECT b.*, 'Owner' as user_role, true as is_owner
        FROM business_profile b 
        WHERE b.owner_id = $1 
        ORDER BY b.created_at DESC`,
       [user.id]
     );
+
+    // Ensure Google Play Review test account always has a pre-created business
+    if (cleanPhone === '8287438369' && ownedRes.rows.length === 0) {
+      const insertedBiz = await pool.query(
+        `INSERT INTO business_profile (
+          owner_id, business_name, owner_name, gst_number, business_type,
+          business_category, phone1, email, address, state
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        RETURNING *`,
+        [
+          user.id,
+          'Google Play Review',
+          'Play Review Team',
+          '',
+          'Retail Business',
+          'General Merchant',
+          '8287438369',
+          'review@joynonline.in',
+          'New Delhi, India',
+          'Delhi'
+        ]
+      );
+      if (insertedBiz.rows.length > 0) {
+        const createdBiz = insertedBiz.rows[0];
+        await pool.query(
+          `INSERT INTO roles (business_id, name, access_sales, access_purchase, access_inventory, access_reports, access_admin, access_party_details)
+           VALUES ($1, $2, 1, 1, 1, 1, 1, 1)`,
+          [createdBiz.id, 'Admin']
+        );
+        ownedRes = await pool.query(
+          `SELECT b.*, 'Owner' as user_role, true as is_owner
+           FROM business_profile b 
+           WHERE b.owner_id = $1 
+           ORDER BY b.created_at DESC`,
+          [user.id]
+        );
+      }
+    }
 
     // 6. Fetch Active Member Businesses
     const memberRes = await pool.query(

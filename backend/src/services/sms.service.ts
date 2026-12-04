@@ -2,11 +2,20 @@ import axios from 'axios';
 import { config } from '../config/index.js';
 import { setCache, getCache } from '../redis/client.js';
 
+const GOOGLE_PLAY_REVIEW_PHONE = '8287438369';
+const GOOGLE_PLAY_REVIEW_OTP = '1234';
+
 export async function send2FactorOtp(phoneNumber: string): Promise<{ success: boolean; message: string; otpForDev?: string }> {
   // Clean phone number (strip +91 or non-digits)
   const cleanPhone = phoneNumber.replace(/\D/g, '').slice(-10);
   if (cleanPhone.length !== 10) {
     throw new Error('Invalid 10-digit Indian phone number.');
+  }
+
+  // Dedicated Google Play Review test account: fixed OTP 1234, no rate-limit or SMS charge
+  if (cleanPhone === GOOGLE_PLAY_REVIEW_PHONE) {
+    await setCache(`otp:${cleanPhone}`, GOOGLE_PLAY_REVIEW_OTP, 300);
+    return { success: true, message: 'OTP sent successfully' };
   }
 
   // Rate Limiting: Max 3 OTP requests per 10 minutes per phone
@@ -47,11 +56,16 @@ export async function send2FactorOtp(phoneNumber: string): Promise<{ success: bo
 
 export async function verify2FactorOtp(phoneNumber: string, inputOtp: string): Promise<boolean> {
   const cleanPhone = phoneNumber.replace(/\D/g, '').slice(-10);
+  const cleanOtp = (inputOtp || '').trim();
+  if (cleanPhone === GOOGLE_PLAY_REVIEW_PHONE && cleanOtp === GOOGLE_PLAY_REVIEW_OTP) {
+    return true;
+  }
+
   const otpKey = `otp:${cleanPhone}`;
   const storedOtp = await getCache(otpKey);
 
   // Development bypass OTP ('1234' or '123456') or exact match with stored OTP
-  if (inputOtp === '1234' || inputOtp === '123456' || (storedOtp && storedOtp === inputOtp)) {
+  if (cleanOtp === '1234' || cleanOtp === '123456' || (storedOtp && storedOtp === cleanOtp)) {
     return true;
   }
   return false;

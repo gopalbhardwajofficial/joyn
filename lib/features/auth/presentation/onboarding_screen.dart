@@ -93,8 +93,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   }
 
   Future<void> _handlePhoneLogin() async {
+    bool hasPickedNumber = false;
     try {
-
       final String? autoNumber = await SmsAutoFill().hint;
       if (autoNumber != null && autoNumber.isNotEmpty) {
         String digits = autoNumber.replaceAll(RegExp(r'\D'), '');
@@ -106,19 +106,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
           digits = digits.substring(digits.length - 10);
         }
         final formatted = digits.length == 10 ? '+91 $digits' : autoNumber;
-        ref.read(authProvider.notifier).setPhoneNumber(formatted);
+        await ref.read(authProvider.notifier).setPhoneNumber(formatted);
+        hasPickedNumber = true;
       }
-    } catch (_) {
+    } catch (_) {}
 
-    }
+    if (!mounted) return;
 
-    if (mounted) {
+    if (hasPickedNumber) {
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (context) => const PhonePickerBottomSheet(),
       );
+    } else {
+      context.push('/manual-login');
     }
   }
 

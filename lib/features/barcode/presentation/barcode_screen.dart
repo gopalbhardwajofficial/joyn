@@ -175,7 +175,7 @@ class _AddBarcodeScreenState extends State<AddBarcodeScreen>
                     width: boxSize,
                     height: boxSize,
                   ),
-                  errorBuilder: (context, error, child) {
+                  errorBuilder: (context, error) {
                     return _CameraErrorView(error: error);
                   },
                 ),

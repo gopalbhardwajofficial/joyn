@@ -481,14 +481,74 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (newBusiness.isNotEmpty) await _storage?.setBusinessName(newBusiness);
     if (newEmail.isNotEmpty) await _storage?.setEmail(newEmail);
 
-    final updatedBusinesses = _storage?.businessesList ?? state.createdBusinesses;
+    List<UserBusinessModel> updatedUserBusinesses = List.from(state.userBusinesses);
+    UserBusinessModel? createdBizModel;
+
+    if (newBusiness.isNotEmpty) {
+      try {
+        final res = await ApiService.createBusiness({
+          'businessName': newBusiness,
+          'ownerName': newName,
+          'email': newEmail,
+          'phone1': state.phoneNumber,
+          'businessType': state.businessType,
+          'businessCategory': state.businessCategory,
+          'state': state.state,
+        });
+        if (res['success'] == true && res['business'] is Map) {
+          createdBizModel = UserBusinessModel.fromJson(
+            Map<String, dynamic>.from(res['business'] as Map),
+          );
+          await ApiService.saveActiveBusinessId(createdBizModel.id);
+          await DatabaseHelper().clearUserData();
+          updatedUserBusinesses.insert(0, createdBizModel);
+        }
+      } catch (e) {
+        debugPrint('Create Business API error: $e');
+      }
+
+      await _businessProfileRepository.saveBusinessProfile(
+        BusinessProfileModel(
+          businessName: newBusiness,
+          ownerName: newName,
+          gstNumber: '',
+          email: newEmail,
+          phone1: state.phoneNumber,
+          phone2: '',
+          website: '',
+          address: '',
+          city: '',
+          pincode: '',
+          description: '',
+          booksStartDate: '',
+          businessType: state.businessType,
+          businessCategory: state.businessCategory,
+          state: state.state,
+          country: state.country,
+          showGstOnCard: state.showGstOnCard,
+          showBusinessTypeOnCard: state.showBusinessTypeOnCard,
+          showCategoryOnCard: state.showCategoryOnCard,
+          updatedAt: DateTime.now(),
+        ),
+      );
+    }
+
+    final updatedBusinesses = updatedUserBusinesses.isNotEmpty
+        ? updatedUserBusinesses.map((b) => b.businessName).where((n) => n.isNotEmpty).toList()
+        : (_storage?.businessesList ?? state.createdBusinesses);
+    if (updatedBusinesses.isNotEmpty) {
+      await _storage?.setBusinessesList(updatedBusinesses);
+    }
 
     state = state.copyWith(
       userName: newName,
+      ownerName: newName,
       businessName: newBusiness,
       email: newEmail,
       selectedCompany: newBusiness.isNotEmpty ? newBusiness : null,
       createdBusinesses: updatedBusinesses,
+      userBusinesses: updatedUserBusinesses,
+      activeBusiness: createdBizModel ?? state.activeBusiness,
       isLoggedIn: true,
     );
     await _storage?.setLoggedIn(true);

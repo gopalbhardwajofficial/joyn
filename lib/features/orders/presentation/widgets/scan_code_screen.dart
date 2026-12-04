@@ -424,7 +424,7 @@ class _ScanCodeScreenState extends State<ScanCodeScreen> with WidgetsBindingObse
     return MobileScanner(
       controller: _controller!,
       onDetect: _onDetect,
-      errorBuilder: (context, error, child) {
+      errorBuilder: (context, error) {
         return Center(
           child: Padding(
             padding: const EdgeInsets.all(20),

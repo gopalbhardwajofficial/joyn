@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:1031382782366:android:0d5cbe395bbbcd912e068f",
         "android_client_info": {
-          "package_name": "com.joyn.app"
+          "package_name": "com.joynonline.app"
         }
       },
       "oauth_client": [
@@ -17,7 +17,7 @@
           "client_id": "1031382782366-5e3dog1ce4di79ep7gruapv49mf0tkof.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.joyn.app",
+            "package_name": "com.joynonline.app",
             "certificate_hash": "77be97e93e8ebbebc70fcc3fd535dbf70e131c57"
           }
         },
@@ -42,7 +42,7 @@
               "client_id": "1031382782366-u2jfh70dt6m5n0aii6tdq0klmfff3ckk.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.joyn.app"
+                "bundle_id": "com.joynonline.app"
               }
             }
           ]

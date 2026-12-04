@@ -76,6 +76,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     });
   }
 
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.autoShowSetup && !oldWidget.autoShowSetup) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _hasTriggeredPopup = true;
+          _showBusinessSetupPopup();
+        }
+      });
+    }
+  }
+
   Future<void> _fetchUnreadNotifications() async {
     try {
       final res = await ApiService.getNotifications(limit: 1);

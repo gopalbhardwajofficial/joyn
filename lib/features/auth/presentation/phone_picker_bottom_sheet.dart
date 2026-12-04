@@ -138,14 +138,15 @@ class PhonePickerBottomSheet extends ConsumerWidget {
 
           const SizedBox(height: 12),
 
-          // Use Another Method Button
+          // Change Phone Number / Use Another Method Button
           Center(
             child: JoynButton(
-              text: 'Use Another Method',
+              text: 'Change Number / Use Another Method',
               variant: JoynButtonVariant.text,
               onPressed: () {
+                final router = GoRouter.of(context);
                 Navigator.of(context).pop();
-                context.push('/manual-login');
+                router.push('/manual-login');
               },
             ),
           ),

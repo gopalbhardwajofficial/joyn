@@ -81,6 +81,7 @@ class _BusinessSetupBottomSheetState
   final FocusNode _nameFocusNode = FocusNode();
   final FocusNode _businessNameFocusNode = FocusNode();
   final FocusNode _emailFocusNode = FocusNode();
+  bool _isSubmitting = false;
 
   @override
   void initState() {
@@ -101,7 +102,8 @@ class _BusinessSetupBottomSheetState
     super.dispose();
   }
 
-  void _submit(bool isSkip) {
+  Future<void> _submit(bool isSkip) async {
+    if (_isSubmitting) return;
     if (!isSkip) {
 
       if (_businessNameController.text.trim().isEmpty) {
@@ -131,17 +133,24 @@ class _BusinessSetupBottomSheetState
       }
 
       HapticFeedback.mediumImpact();
-      ref.read(authProvider.notifier).updateBusinessInfo(
-        name: _nameController.text.trim(),
-        businessName: _businessNameController.text.trim(),
-        email: _emailController.text.trim(),
-      );
+      setState(() => _isSubmitting = true);
+      try {
+        await ref.read(authProvider.notifier).updateBusinessInfo(
+          name: _nameController.text.trim(),
+          businessName: _businessNameController.text.trim(),
+          email: _emailController.text.trim(),
+        );
+      } finally {
+        if (mounted) setState(() => _isSubmitting = false);
+      }
     } else {
       HapticFeedback.selectionClick();
     }
 
+    if (!mounted) return;
+    final router = GoRouter.of(context);
     Navigator.of(context).pop();
-    context.push('/dashboard');
+    router.go('/dashboard');
   }
 
   Widget _buildLabeledInputField({
@@ -422,14 +431,24 @@ class _BusinessSetupBottomSheetState
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(
-                          Icons.arrow_forward_rounded,
-                          color: Colors.white,
-                          size: 20,
-                        ),
+                        if (_isSubmitting)
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        else
+                          const Icon(
+                            Icons.arrow_forward_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
                         const SizedBox(width: 8),
                         Text(
-                          'Save & Continue',
+                          _isSubmitting ? 'Creating...' : 'Save & Continue',
                           style: JoynTypography.buttonText.copyWith(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,

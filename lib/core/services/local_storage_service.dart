@@ -52,7 +52,7 @@ class LocalStorageService {
   }
 
   String get phoneNumber =>
-      _prefs?.getString(_keyPhoneNumber) ?? '+91 81308 20030';
+      _prefs?.getString(_keyPhoneNumber) ?? '';
   Future<void> setPhoneNumber(String value) async {
     await _prefs?.setString(_keyPhoneNumber, value);
   }

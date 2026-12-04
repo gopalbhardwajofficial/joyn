@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/models/user_business_model.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
+import '../../dashboard/presentation/business_setup_bottom_sheet.dart';
 import '../providers/auth_provider.dart';
 
 class _Premium {
@@ -91,7 +92,12 @@ class _CompanySelectionScreenState
 
   void _handleCreateNewBusiness(BuildContext context, WidgetRef ref) {
     HapticFeedback.selectionClick();
-    context.go('/dashboard?autoShowSetup=true');
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => const BusinessSetupBottomSheet(),
+    );
   }
 
   @override
