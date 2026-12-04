@@ -307,6 +307,38 @@ class SalesRepository {
     final db = await _readyDb();
     await db.update('parties', party.toDb(),
         where: 'id = ?', whereArgs: [party.id]);
+
+    final apiPayload = {
+      'id': party.id,
+      'name': party.name,
+      'category': party.category,
+      'contact_number': party.contactNumber,
+      'email': party.email,
+      'billing_address': party.address,
+      'city': party.city,
+      'party_type': party.partyType,
+      'opening_balance': party.openingBalance,
+      'balance_type': party.balanceType,
+      'credit_limit': party.creditLimit ?? 0,
+      'priority_level': party.priorityLevel,
+      'avatar_index': party.avatarIndex,
+      'party_number': party.partyNumber,
+      'party_code': party.partyCode,
+    };
+
+    try {
+      ApiService.createParty(apiPayload).then((res) async {
+        if (res['success'] != true) {
+          final sync = await SyncService.getInstance();
+          await sync.queueMutation(collection: 'parties', data: apiPayload);
+        }
+      }).catchError((_) async {
+        final sync = await SyncService.getInstance();
+        await sync.queueMutation(collection: 'parties', data: apiPayload);
+      });
+    } catch (_) {
+      SyncService.getInstance().then((sync) => sync.queueMutation(collection: 'parties', data: apiPayload));
+    }
   }
 
   Future<void> deleteParty(String id) async {
@@ -380,6 +412,37 @@ class SalesRepository {
     final db = await _readyDb();
     await db.update('items', item.toDb(),
         where: 'id = ?', whereArgs: [item.id]);
+
+    final apiPayload = {
+      'id': item.id,
+      'name': item.name,
+      'sku': item.barcode,
+      'barcode': item.barcode,
+      'selling_price': item.sellingPrice,
+      'purchase_price': item.purchasePrice,
+      'tax_rate': item.taxRatePercent,
+      'current_stock': item.stock,
+      'unit': item.unit,
+      'category': item.category,
+      'hsn_sac': item.hsnSac,
+      'location': item.location,
+      'item_number': item.itemNumber,
+      'item_code': item.itemCode,
+    };
+
+    try {
+      ApiService.createItem(apiPayload).then((res) async {
+        if (res['success'] != true) {
+          final sync = await SyncService.getInstance();
+          await sync.queueMutation(collection: 'items', data: apiPayload);
+        }
+      }).catchError((_) async {
+        final sync = await SyncService.getInstance();
+        await sync.queueMutation(collection: 'items', data: apiPayload);
+      });
+    } catch (_) {
+      SyncService.getInstance().then((sync) => sync.queueMutation(collection: 'items', data: apiPayload));
+    }
   }
 
   Future<void> deleteItem(String id) async {

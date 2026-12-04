@@ -278,18 +278,37 @@ export async function createItemHandler(req: FastifyRequest, reply: FastifyReply
 export async function updateItemHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const { id } = req.params as { id: string };
-    const updates = req.body as any;
+    const targetId = toDeterministicUuid(id);
+    const updates = (req.body as any) || {};
     const pool = getDbPool();
 
     const res = await pool.query(
       `UPDATE items SET 
         name = COALESCE($1, name),
-        selling_price = COALESCE($2, selling_price),
-        purchase_price = COALESCE($3, purchase_price),
-        stock = COALESCE($4, stock),
+        sku = COALESCE($2, sku),
+        barcode = COALESCE($3, barcode),
+        selling_price = COALESCE($4, selling_price),
+        purchase_price = COALESCE($5, purchase_price),
+        stock = COALESCE($6, stock),
+        unit = COALESCE($7, unit),
+        category = COALESCE($8, category),
+        hsn_sac = COALESCE($9, hsn_sac),
+        location = COALESCE($10, location),
         updated_at = CURRENT_TIMESTAMP
-       WHERE id = $5 RETURNING *`,
-      [updates.name, updates.sellingPrice, updates.purchasePrice, updates.stock, id]
+       WHERE id = $11 RETURNING *`,
+      [
+        updates.name ?? null,
+        updates.sku ?? null,
+        updates.barcode ?? updates.sku ?? null,
+        updates.sellingPrice ?? updates.selling_price ?? null,
+        updates.purchasePrice ?? updates.purchase_price ?? null,
+        updates.stock ?? updates.current_stock ?? null,
+        updates.unit ?? null,
+        updates.category ?? null,
+        updates.hsnSac ?? updates.hsn_sac ?? null,
+        updates.location ?? null,
+        targetId
+      ]
     );
 
     if (res.rows.length === 0) {
@@ -305,9 +324,10 @@ export async function updateItemHandler(req: FastifyRequest, reply: FastifyReply
 export async function deleteItemHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const { id } = req.params as { id: string };
+    const targetId = toDeterministicUuid(id);
     const pool = getDbPool();
 
-    await pool.query(`DELETE FROM items WHERE id = $1`, [id]);
+    await pool.query(`DELETE FROM items WHERE id = $1`, [targetId]);
     return reply.send({ success: true, message: 'Item deleted successfully' });
   } catch (error: any) {
     return reply.status(500).send({ success: false, message: error?.message || 'Failed to delete item.' });

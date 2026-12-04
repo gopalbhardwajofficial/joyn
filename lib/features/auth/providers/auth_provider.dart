@@ -654,17 +654,28 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _businessProfileRepository.saveBusinessProfile(profile);
 
     // Sync Business Profile & Branding with Cloud Backend API (Phase 1 & Phase 8)
-    ApiService.createBusiness({
-      'businessName': businessName,
-      'ownerName': ownerName,
-      'gstNumber': gstNumber,
-      'businessType': businessType,
-      'businessCategory': businessCategory,
-      'phone1': phone1,
-      'email': email,
-      'address': address,
-      'state': stateName,
-    }).catchError((_) => <String, dynamic>{'success': false});
+    final activeBizId = state.activeBusiness?.id ?? await ApiService.getActiveBusinessId();
+    UserBusinessModel? syncedBiz;
+    try {
+      final res = await ApiService.createBusiness({
+        if (activeBizId != null && activeBizId.isNotEmpty) 'id': activeBizId,
+        'businessName': businessName,
+        'ownerName': ownerName,
+        'gstNumber': gstNumber,
+        'businessType': businessType,
+        'businessCategory': businessCategory,
+        'phone1': phone1,
+        'email': email,
+        'address': address,
+        'state': stateName,
+      });
+      if (res['success'] == true && res['business'] is Map) {
+        syncedBiz = UserBusinessModel.fromJson(
+          Map<String, dynamic>.from(res['business'] as Map),
+        );
+        await ApiService.saveActiveBusinessId(syncedBiz.id);
+      }
+    } catch (_) {}
 
     ApiService.updateBusinessBranding(brandingData: {
       'businessName': businessName,
@@ -685,11 +696,27 @@ class AuthNotifier extends StateNotifier<AuthState> {
       'showUpiQr': showUpiQr ?? state.showUpiQr,
     }).catchError((_) => <String, dynamic>{'success': false});
 
-    final updatedBusinesses = _storage?.businessesList ?? state.createdBusinesses;
+    List<UserBusinessModel> updatedUserBusinesses = List.from(state.userBusinesses);
+    if (syncedBiz != null) {
+      final idx = updatedUserBusinesses.indexWhere((b) => b.id == syncedBiz!.id);
+      if (idx >= 0) {
+        updatedUserBusinesses[idx] = syncedBiz;
+      } else {
+        updatedUserBusinesses.insert(0, syncedBiz);
+      }
+    }
+
+    final updatedBusinesses = updatedUserBusinesses.isNotEmpty
+        ? updatedUserBusinesses.map((b) => b.businessName).where((n) => n.isNotEmpty).toList()
+        : (_storage?.businessesList ?? state.createdBusinesses);
+    if (updatedBusinesses.isNotEmpty) {
+      await _storage?.setBusinessesList(updatedBusinesses);
+    }
 
     state = state.copyWith(
       businessName: businessName,
       ownerName: ownerName,
+      userName: ownerName.isNotEmpty ? ownerName : state.userName,
       gstNumber: gstNumber,
       businessType: businessType,
       businessCategory: businessCategory,
@@ -713,6 +740,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       showCategoryOnCard: showCategoryOnCard ?? state.showCategoryOnCard,
       selectedCompany: businessName.isNotEmpty ? businessName : state.selectedCompany,
       createdBusinesses: updatedBusinesses,
+      userBusinesses: updatedUserBusinesses,
+      activeBusiness: syncedBiz ?? state.activeBusiness,
       bankName: bankName ?? state.bankName,
       accountNumber: accountNumber ?? state.accountNumber,
       ifscCode: ifscCode ?? state.ifscCode,

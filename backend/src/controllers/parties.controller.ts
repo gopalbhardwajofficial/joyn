@@ -226,17 +226,39 @@ export async function createPartyHandler(req: FastifyRequest, reply: FastifyRepl
 export async function updatePartyHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const { id } = req.params as { id: string };
-    const updates = req.body as any;
+    const targetId = toDeterministicUuid(id);
+    const updates = (req.body as any) || {};
     const pool = getDbPool();
 
     const res = await pool.query(
       `UPDATE parties SET 
         name = COALESCE($1, name),
         contact_number = COALESCE($2, contact_number),
-        opening_balance = COALESCE($3, opening_balance),
+        email = COALESCE($3, email),
+        address = COALESCE($4, address),
+        city = COALESCE($5, city),
+        category = COALESCE($6, category),
+        opening_balance = COALESCE($7, opening_balance),
+        balance_type = COALESCE($8, balance_type),
+        credit_limit = COALESCE($9, credit_limit),
+        party_type = COALESCE($10, party_type),
+        priority_level = COALESCE($11, priority_level),
         updated_at = CURRENT_TIMESTAMP
-       WHERE id = $4 RETURNING *`,
-      [updates.name, updates.contactNumber, updates.openingBalance, id]
+       WHERE id = $12 RETURNING *`,
+      [
+        updates.name ?? null,
+        updates.contactNumber ?? updates.contact_number ?? null,
+        updates.email ?? null,
+        updates.address ?? updates.billing_address ?? null,
+        updates.city ?? null,
+        updates.category ?? null,
+        updates.openingBalance ?? updates.opening_balance ?? null,
+        updates.balanceType ?? updates.balance_type ?? null,
+        updates.creditLimit ?? updates.credit_limit ?? null,
+        updates.partyType ?? updates.party_type ?? null,
+        updates.priorityLevel ?? updates.priority_level ?? null,
+        targetId
+      ]
     );
 
     if (res.rows.length === 0) {
@@ -252,9 +274,10 @@ export async function updatePartyHandler(req: FastifyRequest, reply: FastifyRepl
 export async function deletePartyHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const { id } = req.params as { id: string };
+    const targetId = toDeterministicUuid(id);
     const pool = getDbPool();
 
-    await pool.query(`DELETE FROM parties WHERE id = $1`, [id]);
+    await pool.query(`DELETE FROM parties WHERE id = $1`, [targetId]);
     return reply.send({ success: true, message: 'Party deleted successfully' });
   } catch (error: any) {
     return reply.status(500).send({ success: false, message: error?.message || 'Failed to delete party.' });

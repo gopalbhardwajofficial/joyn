@@ -29,64 +29,73 @@ export async function createBusinessHandler(req: FastifyRequest, reply: FastifyR
       await pool.query("ALTER TABLE business_profile ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'active'");
     } catch (_) {}
 
-    // 1. If targetId exists, UPDATE the existing business instead of inserting a duplicate!
+    // 1. Check by targetId OR same business_name for this owner so editing never creates a duplicate!
+    let resolvedId: string | null = null;
     if (targetId) {
       const existing = await pool.query(
         "SELECT id FROM business_profile WHERE id = $1 AND owner_id = $2",
         [targetId, user.userId]
       );
-      if (existing.rows.length > 0) {
-        const updateRes = await pool.query(
-          `UPDATE business_profile SET
-            business_name = COALESCE($1, business_name),
-            owner_name = COALESCE($2, owner_name),
-            gst_number = COALESCE($3, gst_number),
-            business_type = COALESCE($4, business_type),
-            business_category = COALESCE($5, business_category),
-            phone1 = COALESCE($6, phone1),
-            email = COALESCE($7, email),
-            address = COALESCE($8, address),
-            state = COALESCE($9, state),
-            status = COALESCE($10, status),
-            updated_at = CURRENT_TIMESTAMP
-           WHERE id = $11
-           RETURNING *`,
-          [
-            businessName !== undefined ? businessName : null,
-            ownerName !== undefined ? ownerName : null,
-            gstNumber !== undefined ? gstNumber : null,
-            businessType !== undefined ? businessType : null,
-            businessCategory !== undefined ? businessCategory : null,
-            phone1 !== undefined ? phone1 : null,
-            email !== undefined ? email : null,
-            address !== undefined ? address : null,
-            state !== undefined ? state : null,
-            status !== undefined ? status : null,
-            targetId
-          ]
-        );
-        const b = updateRes.rows[0];
-        return reply.send({
-          success: true,
-          message: 'Business Profile updated successfully',
-          business: {
-            id: b.id,
-            ownerId: b.owner_id,
-            businessName: b.business_name,
-            ownerName: b.owner_name,
-            gstNumber: b.gst_number,
-            businessType: b.business_type,
-            businessCategory: b.business_category,
-            phone1: b.phone1,
-            email: b.email,
-            address: b.address,
-            state: b.state,
-            status: b.status || 'active',
-            createdAt: b.created_at,
-            updatedAt: b.updated_at
-          }
-        });
-      }
+      if (existing.rows.length > 0) resolvedId = existing.rows[0].id;
+    } else if (businessName) {
+      const existingByName = await pool.query(
+        "SELECT id FROM business_profile WHERE owner_id = $1 AND LOWER(TRIM(business_name)) = LOWER(TRIM($2)) LIMIT 1",
+        [user.userId, businessName]
+      );
+      if (existingByName.rows.length > 0) resolvedId = existingByName.rows[0].id;
+    }
+
+    if (resolvedId) {
+      const updateRes = await pool.query(
+        `UPDATE business_profile SET
+          business_name = COALESCE($1, business_name),
+          owner_name = COALESCE($2, owner_name),
+          gst_number = COALESCE($3, gst_number),
+          business_type = COALESCE($4, business_type),
+          business_category = COALESCE($5, business_category),
+          phone1 = COALESCE($6, phone1),
+          email = COALESCE($7, email),
+          address = COALESCE($8, address),
+          state = COALESCE($9, state),
+          status = COALESCE($10, status),
+          updated_at = CURRENT_TIMESTAMP
+         WHERE id = $11
+         RETURNING *`,
+        [
+          businessName !== undefined ? businessName : null,
+          ownerName !== undefined ? ownerName : null,
+          gstNumber !== undefined ? gstNumber : null,
+          businessType !== undefined ? businessType : null,
+          businessCategory !== undefined ? businessCategory : null,
+          phone1 !== undefined ? phone1 : null,
+          email !== undefined ? email : null,
+          address !== undefined ? address : null,
+          state !== undefined ? state : null,
+          status !== undefined ? status : null,
+          resolvedId
+        ]
+      );
+      const b = updateRes.rows[0];
+      return reply.send({
+        success: true,
+        message: 'Business Profile updated successfully',
+        business: {
+          id: b.id,
+          ownerId: b.owner_id,
+          businessName: b.business_name,
+          ownerName: b.owner_name,
+          gstNumber: b.gst_number,
+          businessType: b.business_type,
+          businessCategory: b.business_category,
+          phone1: b.phone1,
+          email: b.email,
+          address: b.address,
+          state: b.state,
+          status: b.status || 'active',
+          createdAt: b.created_at,
+          updatedAt: b.updated_at
+        }
+      });
     }
 
     if (!businessName) {
