@@ -54,7 +54,7 @@ class PrinterService extends ChangeNotifier {
   PaperType _paperType = PaperType.gap;
   PaperType get paperType => _paperType;
 
-  int _density = 13; // 1 to 15 (High darkness for bold, crisp, scannable barcodes/QR)
+  int _density = 15; // 1 to 15 (Maximum darkness for bold, jet-black scannable barcodes/QR)
   int get density => _density;
 
   int _speed = 2; // Slower speed = darker, sharper thermal printhead burn
@@ -615,9 +615,9 @@ class PrinterService extends ChangeNotifier {
         ? img.copyResize(monoImage, width: printHeadDots, interpolation: img.Interpolation.nearest)
         : monoImage;
 
-    // Create an exact 384-dot wide canvas with white background and center the image horizontally
+    // Create an exact 384-dot wide 1-channel canvas with white background and center the image horizontally
     final int canvasHeight = resized.height;
-    final canvas = img.Image(width: printHeadDots, height: canvasHeight);
+    final canvas = img.Image(width: printHeadDots, height: canvasHeight, numChannels: 1);
     img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
 
     final int startX = ((printHeadDots - resized.width) ~/ 2).clamp(0, printHeadDots);
@@ -634,6 +634,11 @@ class PrinterService extends ChangeNotifier {
 
       // 2. ESC 2 (0x1B, 0x32): Default line spacing
       builder.add([0x1B, 0x32]);
+
+      // 3. ESC 7 (0x1B, 0x37, maxHeatingDots, heatingTime, heatingInterval):
+      //    Maximize thermal printhead heating time so barcodes/QR print jet-black & dark
+      final int heatTime = (80 + (_density * 8)).clamp(100, 220);
+      builder.add([0x1B, 0x37, 15, heatTime, 2]);
 
       // 3. GS v 0 0 xL xH yL yH: Print raster bit image
       // 0x1D, 0x76, 0x30, 0x00

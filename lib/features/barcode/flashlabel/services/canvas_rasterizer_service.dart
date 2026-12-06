@@ -189,7 +189,7 @@ class CanvasRasterizerService {
           if (el.qrEncoding.toUpperCase() == 'QR_CODE' || el.qrEncoding.isEmpty) {
             final qrCode = QrCode.fromData(
               data: qrData,
-              errorCorrectLevel: QrErrorCorrectLevel.M,
+              errorCorrectLevel: QrErrorCorrectLevel.L,
             );
             final qrImage = QrImage(qrCode);
             final int moduleCount = qrImage.moduleCount;
