@@ -20,6 +20,7 @@ import 'package:joyn/features/reports/Presentation/overview_screen.dart';
 import 'package:joyn/features/reports/Presentation/reports_screen.dart';
 import '../../../core/services/sync_service.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/widgets/whatsapp_support_widget.dart';
 
 class _DashColors {
   static const pageBackground = Color.fromRGBO(221, 221, 221, 1);
@@ -607,6 +608,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
       ),
       body: body,
+      floatingActionButton: const WhatsAppFloatingButton(),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: _DashColors.pageBackground,
