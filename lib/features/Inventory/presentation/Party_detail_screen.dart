@@ -11,6 +11,7 @@ import '../../orders/models/sales_models.dart';
 import '../../orders/data/sales_repository.dart';
 import '../../orders/presentation/add_sale_order_screen.dart';
 import 'add_new_party_screen.dart';
+import '../widgets/avatar.dart';
 import 'sale_form_screen.dart';
 import 'payment_in_screen.dart';
 
@@ -1154,6 +1155,39 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
         ),
         child: ClipOval(
           child: Image.file(File(_party.photoPath), fit: BoxFit.cover),
+        ),
+      );
+    }
+
+    if (_party.avatarIndex != null &&
+        _party.avatarIndex! >= 0 &&
+        _party.avatarIndex! < kPartyAvatarOptions.length) {
+      final option = kPartyAvatarOptions[_party.avatarIndex!];
+      return Container(
+        width: 52,
+        height: 52,
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            colors: option.gradient,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.9),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: option.gradient.last.withValues(alpha: 0.28),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: ClipOval(
+          child: Image.asset(option.assetPath, fit: BoxFit.cover),
         ),
       );
     }

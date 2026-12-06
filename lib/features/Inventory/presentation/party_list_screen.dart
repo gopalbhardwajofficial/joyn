@@ -2421,7 +2421,15 @@ class _PartyListScreenState extends State<PartyListScreen> {
           ],
         ),
         alignment: Alignment.center,
-        child: Text(option.emoji, style: TextStyle(fontSize: size * 0.46)),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(size * 0.28),
+          child: Image.asset(
+            option.assetPath,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+          ),
+        ),
       );
     }
 

@@ -465,7 +465,11 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
   }
 
   Widget _buildPhotoPicker() {
-    final avatar = _selectedAvatarIndex != null ? kPartyAvatarOptions[_selectedAvatarIndex!] : null;
+    final avatar = (_selectedAvatarIndex != null &&
+            _selectedAvatarIndex! >= 0 &&
+            _selectedAvatarIndex! < kPartyAvatarOptions.length)
+        ? kPartyAvatarOptions[_selectedAvatarIndex!]
+        : null;
     final hasContent = avatar != null || _photoFile != null;
 
     return GestureDetector(
@@ -510,7 +514,16 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
               alignment: Alignment.center,
               child: (_photoFile == null && avatar == null)
                   ? Icon(Icons.add_a_photo_outlined, color: JoynColors.primary.withValues(alpha: 0.55), size: 28)
-                  : (_photoFile == null ? Text(avatar!.emoji, style: const TextStyle(fontSize: 38)) : null),
+                  : (_photoFile == null
+                      ? ClipOval(
+                          child: Image.asset(
+                            avatar!.assetPath,
+                            width: 90,
+                            height: 90,
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      : null),
             ),
           ),
           Positioned(
@@ -576,7 +589,14 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
                             boxShadow: [BoxShadow(color: option.gradient.last.withValues(alpha: 0.32), blurRadius: 12, offset: const Offset(0, 5))],
                           ),
                           alignment: Alignment.center,
-                          child: Text(option.emoji, style: const TextStyle(fontSize: 28)),
+                          child: ClipOval(
+                            child: Image.asset(
+                              option.assetPath,
+                              width: 56,
+                              height: 56,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
                         ),
                         if (selected)
                           Positioned(
