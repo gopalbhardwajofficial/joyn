@@ -166,11 +166,12 @@ class _PrinterSettingsModalState extends State<PrinterSettingsModal> {
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textSecondary, letterSpacing: 0.5),
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      _buildProtocolChip('ESC/POS (Seznik / 58mm)', PrinterProtocol.escPos),
-                      const SizedBox(width: 8),
-                      _buildProtocolChip('TSPL (4x6 Desktop)', PrinterProtocol.tspl),
+                      _buildProtocolChip('ESC/POS (Receipt)', PrinterProtocol.escPos),
+                      _buildProtocolChip('TSPL (Label)', PrinterProtocol.tspl),
                     ],
                   ),
 
@@ -182,12 +183,12 @@ class _PrinterSettingsModalState extends State<PrinterSettingsModal> {
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textSecondary, letterSpacing: 0.5),
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       _buildPaperTypeChip('Gap Label', PaperType.gap),
-                      const SizedBox(width: 8),
                       _buildPaperTypeChip('Continuous Roll', PaperType.continuous),
-                      const SizedBox(width: 8),
                       _buildPaperTypeChip('Black Mark', PaperType.blackMark),
                     ],
                   ),

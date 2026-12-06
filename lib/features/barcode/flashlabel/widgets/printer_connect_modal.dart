@@ -266,21 +266,30 @@ class _PrinterConnectModalState extends State<PrinterConnectModal> {
                       ),
                       TextButton(
                         onPressed: () => _printerService.disconnect(),
-                        child: const Text('Disconnect', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('Disconnect', style: TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.bold)),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
                   // Protocol switcher
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       const Text(
-                        'Protocol: ',
+                        'Protocol:',
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                       ),
-                      const SizedBox(width: 8),
                       ChoiceChip(
-                        label: const Text('ESC/POS (Seznik / 58mm)', style: TextStyle(fontSize: 11)),
+                        label: const Text('ESC/POS (Receipt)', style: TextStyle(fontSize: 11)),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         selected: connected.protocol == PrinterProtocol.escPos,
                         selectedColor: AppColors.primary,
                         labelStyle: TextStyle(
@@ -289,9 +298,10 @@ class _PrinterConnectModalState extends State<PrinterConnectModal> {
                         ),
                         onSelected: (_) => _printerService.setProtocol(PrinterProtocol.escPos),
                       ),
-                      const SizedBox(width: 6),
                       ChoiceChip(
-                        label: const Text('TSPL (4x6 Desktop)', style: TextStyle(fontSize: 11)),
+                        label: const Text('TSPL (Label)', style: TextStyle(fontSize: 11)),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         selected: connected.protocol == PrinterProtocol.tspl,
                         selectedColor: AppColors.primary,
                         labelStyle: TextStyle(

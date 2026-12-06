@@ -88,9 +88,10 @@ class _ThermalPrintProgressDialogState extends State<ThermalPrintProgressDialog>
           color: Colors.white,
           borderRadius: BorderRadius.circular(24),
         ),
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        padding: const EdgeInsets.all(18),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
           children: [
             // Top Bar
             Row(
@@ -187,14 +188,19 @@ class _ThermalPrintProgressDialogState extends State<ThermalPrintProgressDialog>
                   border: Border.all(color: Colors.grey.shade200),
                 ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Protocol selector
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        const Text('Mode: ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                        const SizedBox(width: 4),
+                        const Text('Mode:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                         ChoiceChip(
-                          label: const Text('ESC/POS (Seznik/58mm)', style: TextStyle(fontSize: 10)),
+                          label: const Text('ESC/POS', style: TextStyle(fontSize: 11)),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           selected: connected.protocol == PrinterProtocol.escPos,
                           selectedColor: AppColors.primary,
                           labelStyle: TextStyle(
@@ -203,9 +209,10 @@ class _ThermalPrintProgressDialogState extends State<ThermalPrintProgressDialog>
                           ),
                           onSelected: (_) => _printerService.setProtocol(PrinterProtocol.escPos),
                         ),
-                        const SizedBox(width: 6),
                         ChoiceChip(
-                          label: const Text('TSPL (4x6 Desktop)', style: TextStyle(fontSize: 10)),
+                          label: const Text('TSPL (Label)', style: TextStyle(fontSize: 11)),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           selected: connected.protocol == PrinterProtocol.tspl,
                           selectedColor: AppColors.primary,
                           labelStyle: TextStyle(
@@ -219,22 +226,26 @@ class _ThermalPrintProgressDialogState extends State<ThermalPrintProgressDialog>
                     const SizedBox(height: 4),
                     Text(
                       connected.protocol == PrinterProtocol.escPos
-                          ? '✓ ESC/POS active. If print looks light, tap TSPL mode.'
-                          : '✓ TSPL active (FlashLabel Pro mode) — dark crisp label print.',
+                          ? '✓ ESC/POS active. If print looks light, tap TSPL (Label).'
+                          : '✓ TSPL (Label) active — dark crisp label print.',
                       style: TextStyle(
-                        fontSize: 9.5,
+                        fontSize: 10,
                         color: Colors.green.shade700,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 6),
                     // Paper Type selector
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        const Text('Paper: ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                        const SizedBox(width: 4),
+                        const Text('Paper:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                         ChoiceChip(
-                          label: const Text('Gap (Sticker)', style: TextStyle(fontSize: 10)),
+                          label: const Text('Gap (Sticker)', style: TextStyle(fontSize: 11)),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           selected: _printerService.paperType == PaperType.gap,
                           selectedColor: AppColors.primary,
                           labelStyle: TextStyle(
@@ -243,9 +254,10 @@ class _ThermalPrintProgressDialogState extends State<ThermalPrintProgressDialog>
                           ),
                           onSelected: (_) => _printerService.updateSettings(paperType: PaperType.gap),
                         ),
-                        const SizedBox(width: 6),
                         ChoiceChip(
-                          label: const Text('Continuous (Roll)', style: TextStyle(fontSize: 10)),
+                          label: const Text('Continuous', style: TextStyle(fontSize: 11)),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           selected: _printerService.paperType == PaperType.continuous,
                           selectedColor: AppColors.primary,
                           labelStyle: TextStyle(
@@ -302,29 +314,28 @@ class _ThermalPrintProgressDialogState extends State<ThermalPrintProgressDialog>
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [1, 2, 3, 4, 5, 10].map((c) {
                       final isSel = _copies == c;
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: InkWell(
-                          onTap: () => setState(() => _copies = c),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: isSel ? AppColors.primary : Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: isSel ? AppColors.primary : Colors.grey.shade300),
-                            ),
-                            child: Text(
-                              '$c',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: isSel ? Colors.white : AppColors.textPrimary,
-                              ),
+                      return InkWell(
+                        onTap: () => setState(() => _copies = c),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: isSel ? AppColors.primary : Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: isSel ? AppColors.primary : Colors.grey.shade300),
+                          ),
+                          child: Text(
+                            '$c',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: isSel ? Colors.white : AppColors.textPrimary,
                             ),
                           ),
                         ),
@@ -390,6 +401,8 @@ class _ThermalPrintProgressDialogState extends State<ThermalPrintProgressDialog>
                 icon: Icon(isConnected ? Icons.print : Icons.bluetooth_searching, color: Colors.white, size: 20),
                 label: Text(
                   isConnected ? 'Print via ${connected!.name}' : 'Connect Bluetooth Printer',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
                 ),
                 style: ElevatedButton.styleFrom(
@@ -400,6 +413,7 @@ class _ThermalPrintProgressDialogState extends State<ThermalPrintProgressDialog>
               ),
             ),
           ],
+          ),
         ),
       ),
     );

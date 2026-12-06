@@ -640,8 +640,9 @@ class PrinterService extends ChangeNotifier {
       // 2. ESC 2 (0x1B, 0x32): Default line spacing
       builder.add([0x1B, 0x32]);
 
-      // 3. ESC 7 (0x1B, 0x37, maxHeatingDots=3, heatingTime=255, heatingInterval=2)
-      //    32 dots per strobe avoids battery voltage drop on portable printers while burning at max 255 heat time
+      // 3. Xiamen Print Future (Seznik TEJ C15) proprietary ESC/POS density command + ESC 7 max heat
+      //    1F 1B 1F 13 14 08 sets high thermal density on Xiamen Print Future boards
+      builder.add([0x1F, 0x1B, 0x1F, 0x13, 0x14, 0x08]);
       builder.add([0x1B, 0x37, 3, 255, 2]);
 
       // 3. GS v 0 0 xL xH yL yH: Print raster bit image
