@@ -54,10 +54,10 @@ class PrinterService extends ChangeNotifier {
   PaperType _paperType = PaperType.gap;
   PaperType get paperType => _paperType;
 
-  int _density = 12; // 1 to 15 (Darkness - high for crisp scannable barcodes/QR)
+  int _density = 13; // 1 to 15 (High darkness for bold, crisp, scannable barcodes/QR)
   int get density => _density;
 
-  int _speed = 3; // 2 to 5 inches per second
+  int _speed = 2; // Slower speed = darker, sharper thermal printhead burn
   int get speed => _speed;
 
   // Physical Bluetooth BLE objects
@@ -487,7 +487,7 @@ class PrinterService extends ChangeNotifier {
     required double labelWidthMm,
     required double labelHeightMm,
     FilterMode filterMode = FilterMode.bwThreshold,
-    int threshold = 215,
+    int threshold = 220,
     int copies = 1,
   }) async {
     if (_connectedDevice == null || _writeCharacteristic == null) {

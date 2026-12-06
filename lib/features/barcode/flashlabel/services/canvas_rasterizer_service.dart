@@ -138,19 +138,30 @@ class CanvasRasterizerService {
             ..style = PaintingStyle.fill;
 
           final double barHeight = el.showBarcodeText ? h * 0.78 : h;
+          final double hPad = w > 56 ? 6.0 : 0.0;
+          final double availW = w - (hPad * 2);
           // Calculate minimum width required by code128 / barcode format (11 modules per char + 35 start/stop/checksum)
-          // If w is narrower than minWidth, scale canvas so it always fits without throwing
+          // If availW is narrower than minWidth, scale canvas so it always fits without throwing
           final double minW = (data.length * 11.0 + 35.0).clamp(100.0, 500.0);
-          final double targetW = w < minW ? minW : w;
+          final double targetW = availW < minW ? minW : availW;
           final operations = bc.make(data, width: targetW, height: barHeight, drawText: false);
 
           canvas.save();
-          if (w < minW) {
-            canvas.scale(w / minW, 1.0);
+          canvas.translate(hPad, 0);
+          if (availW < minW) {
+            canvas.scale(availW / minW, 1.0);
           }
           for (final op in operations) {
             if (op is BarcodeBar && op.black) {
-              canvas.drawRect(Rect.fromLTWH(op.left, op.top, op.width, op.height), paint);
+              canvas.drawRect(
+                Rect.fromLTWH(
+                  op.left.floorToDouble(),
+                  op.top,
+                  op.width.ceilToDouble(),
+                  op.height,
+                ),
+                paint,
+              );
             }
           }
           canvas.restore();
@@ -158,7 +169,12 @@ class CanvasRasterizerService {
           if (el.showBarcodeText) {
             final textSpan = TextSpan(
               text: data,
-              style: TextStyle(color: Colors.black, fontSize: 10 * scale, fontFamily: 'Roboto'),
+              style: TextStyle(
+                color: Colors.black,
+                fontSize: 10 * scale,
+                fontWeight: FontWeight.w600,
+                fontFamily: 'Roboto',
+              ),
             );
             final tp = TextPainter(text: textSpan, textAlign: TextAlign.center, textDirection: ui.TextDirection.ltr);
             tp.layout(maxWidth: w);
@@ -179,10 +195,13 @@ class CanvasRasterizerService {
             final int moduleCount = qrImage.moduleCount;
             final double side = w < h ? w : h;
             final double quietZone = (side * 0.06).clamp(4.0, 14.0);
-            final double drawSide = (side - quietZone * 2).clamp(16.0, side);
+            final double availSide = (side - quietZone * 2).clamp(16.0, side);
+            // Snap module size to exact integer printer dots for razor-sharp scannability
+            final int intModule = (availSide / moduleCount).floor().clamp(1, 24);
+            final double moduleSize = intModule >= 2 ? intModule.toDouble() : (availSide / moduleCount);
+            final double drawSide = moduleSize * moduleCount;
             final double offsetX = (w - drawSide) / 2;
             final double offsetY = (h - drawSide) / 2;
-            final double moduleSize = drawSide / moduleCount;
             final paint = Paint()
               ..color = Colors.black
               ..isAntiAlias = false
@@ -193,10 +212,10 @@ class CanvasRasterizerService {
                 if (qrImage.isDark(y, x)) {
                   canvas.drawRect(
                     Rect.fromLTWH(
-                      offsetX + x * moduleSize,
-                      offsetY + y * moduleSize,
-                      moduleSize + 0.15,
-                      moduleSize + 0.15,
+                      (offsetX + x * moduleSize).roundToDouble(),
+                      (offsetY + y * moduleSize).roundToDouble(),
+                      moduleSize,
+                      moduleSize,
                     ),
                     paint,
                   );
