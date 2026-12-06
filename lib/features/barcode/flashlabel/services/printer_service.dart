@@ -54,7 +54,7 @@ class PrinterService extends ChangeNotifier {
   PaperType _paperType = PaperType.gap;
   PaperType get paperType => _paperType;
 
-  int _density = 8; // 1 to 15 (Darkness)
+  int _density = 12; // 1 to 15 (Darkness - high for crisp scannable barcodes/QR)
   int get density => _density;
 
   int _speed = 3; // 2 to 5 inches per second
@@ -487,7 +487,7 @@ class PrinterService extends ChangeNotifier {
     required double labelWidthMm,
     required double labelHeightMm,
     FilterMode filterMode = FilterMode.bwThreshold,
-    int threshold = 200,
+    int threshold = 215,
     int copies = 1,
   }) async {
     if (_connectedDevice == null || _writeCharacteristic == null) {
@@ -572,8 +572,10 @@ class PrinterService extends ChangeNotifier {
         ? 'GAP 0 mm,0 mm\r\n'
         : 'GAP 2 mm,0 mm\r\n';
 
-    final setupCmd = 'SIZE ${widthMm.toInt()} mm,${heightMm.toInt()} mm\r\n'
+    final setupCmd = 'SIZE ${widthMm.round()} mm,${heightMm.round()} mm\r\n'
         '$gapCmd'
+        'SPEED $_speed\r\n'
+        'DENSITY $_density\r\n'
         'DIRECTION 1\r\n'
         'REFERENCE 0,0\r\n'
         'CLS\r\n';

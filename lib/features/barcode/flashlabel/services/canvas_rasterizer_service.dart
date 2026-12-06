@@ -134,6 +134,7 @@ class CanvasRasterizerService {
 
           final paint = Paint()
             ..color = Colors.black
+            ..isAntiAlias = false
             ..style = PaintingStyle.fill;
 
           final double barHeight = el.showBarcodeText ? h * 0.78 : h;
@@ -176,14 +177,27 @@ class CanvasRasterizerService {
             );
             final qrImage = QrImage(qrCode);
             final int moduleCount = qrImage.moduleCount;
-            final double moduleSize = w / moduleCount;
-            final paint = Paint()..color = Colors.black;
+            final double side = w < h ? w : h;
+            final double quietZone = (side * 0.06).clamp(4.0, 14.0);
+            final double drawSide = (side - quietZone * 2).clamp(16.0, side);
+            final double offsetX = (w - drawSide) / 2;
+            final double offsetY = (h - drawSide) / 2;
+            final double moduleSize = drawSide / moduleCount;
+            final paint = Paint()
+              ..color = Colors.black
+              ..isAntiAlias = false
+              ..style = PaintingStyle.fill;
 
             for (int x = 0; x < moduleCount; x++) {
               for (int y = 0; y < moduleCount; y++) {
                 if (qrImage.isDark(y, x)) {
                   canvas.drawRect(
-                    Rect.fromLTWH(x * moduleSize, y * moduleSize, moduleSize, moduleSize),
+                    Rect.fromLTWH(
+                      offsetX + x * moduleSize,
+                      offsetY + y * moduleSize,
+                      moduleSize + 0.15,
+                      moduleSize + 0.15,
+                    ),
                     paint,
                   );
                 }
