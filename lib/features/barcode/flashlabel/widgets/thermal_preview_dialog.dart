@@ -219,11 +219,11 @@ class _ThermalPrintProgressDialogState extends State<ThermalPrintProgressDialog>
                     const SizedBox(height: 4),
                     Text(
                       connected.protocol == PrinterProtocol.escPos
-                          ? '✓ ESC/POS active: Designed for Seznik 50x30mm sticker rolls.'
-                          : '⚠️ TSPL is only for large 4x6 desktop printers. Use ESC/POS for Seznik.',
+                          ? '✓ ESC/POS active. If print looks light, tap TSPL mode.'
+                          : '✓ TSPL active (FlashLabel Pro mode) — dark crisp label print.',
                       style: TextStyle(
-                        fontSize: 9,
-                        color: connected.protocol == PrinterProtocol.escPos ? Colors.green.shade700 : Colors.orange.shade800,
+                        fontSize: 9.5,
+                        color: Colors.green.shade700,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

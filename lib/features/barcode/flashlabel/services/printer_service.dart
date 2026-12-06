@@ -174,7 +174,10 @@ class PrinterService extends ChangeNotifier {
           final lower = name.toLowerCase();
           // Portable thermal printers (Seznik Mini/Josh/Dev/Veer/B-41, FlashLabel, POS-58/80, MPT, PT) use ESC/POS!
           // Only large industrial 4x6 desktop printers use TSPL.
-          final isTsplIndustrial = lower.contains('4x6') || lower.contains('tsc') || lower.contains('zebra');
+          final isTsplIndustrial = lower.contains('4x6') ||
+              lower.contains('tsc') ||
+              lower.contains('zebra') ||
+              lower.contains('flashlabel');
           final proto = isTsplIndustrial ? PrinterProtocol.tspl : PrinterProtocol.escPos;
 
           final printer = ThermalPrinterDevice(
@@ -640,11 +643,11 @@ class PrinterService extends ChangeNotifier {
       // 2. ESC 2 (0x1B, 0x32): Default line spacing
       builder.add([0x1B, 0x32]);
 
-      // 3. ESC 7 (0x1B, 0x37, maxHeatingDots=7, heatingTime=220, heatingInterval=25)
-      //    & DC2 # 15 (0x12, 0x23, 0x0F): Max hardware thermal density without battery brownout
-      final int heatTime = (140 + (_density * 6)).clamp(160, 240);
-      builder.add([0x1B, 0x37, 7, heatTime, 25]);
-      builder.add([0x12, 0x23, 0x0F]);
+      // 3. ESC 7 (0x1B, 0x37, maxHeatingDots=7, heatingTime=250, heatingInterval=2)
+      //    & DC2 # 31 (0x12, 0x23, 0x1F): Full 100% hardware thermal density & max heat time
+      final int heatTime = (180 + (_density * 4)).clamp(200, 250);
+      builder.add([0x1B, 0x37, 7, heatTime, 2]);
+      builder.add([0x12, 0x23, 0x1F]);
 
       // 3. GS v 0 0 xL xH yL yH: Print raster bit image
       // 0x1D, 0x76, 0x30, 0x00
