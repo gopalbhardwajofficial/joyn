@@ -640,12 +640,16 @@ class PrinterService extends ChangeNotifier {
       // 2. ESC 2 (0x1B, 0x32): Default line spacing
       builder.add([0x1B, 0x32]);
 
-      // 3. Xiamen Print Future (Seznik TEJ C15) proprietary ESC/POS density command + ESC 7 max heat
-      //    1F 1B 1F 13 14 08 sets high thermal density on Xiamen Print Future boards
-      builder.add([0x1F, 0x1B, 0x1F, 0x13, 0x14, 0x08]);
-      builder.add([0x1B, 0x37, 3, 255, 2]);
+      // 3. Xiamen Print Future / LuckPrinter (Seznik TEJ C15) native DLE density & engine commands:
+      //    10 FF 10 00 02 = Max Dark Density (0=Light, 1=Medium, 2=Dark)
+      //    10 FF F1 02    = Enable Print Engine
+      builder.add([0x10, 0xFF, 0x10, 0x00, 0x02]);
+      builder.add([0x10, 0xFF, 0xF1, 0x02]);
 
-      // 3. GS v 0 0 xL xH yL yH: Print raster bit image
+      // 4. Standard ESC 7 (0x1B, 0x37, maxHeatingDots=7, heatingTime=240, heatingInterval=2)
+      builder.add([0x1B, 0x37, 7, 240, 2]);
+
+      // 5. GS v 0 0 xL xH yL yH: Print raster bit image
       // 0x1D, 0x76, 0x30, 0x00
       final xL = widthBytes & 0xFF; // 48
       final xH = (widthBytes >> 8) & 0xFF; // 0
@@ -655,8 +659,9 @@ class PrinterService extends ChangeNotifier {
       builder.add([0x1D, 0x76, 0x30, 0x00, xL, xH, yL, yH]);
       builder.add(rawBytes);
 
-      // 4. Feed 2 lines (ESC d 2) to advance past tear cutter
-      builder.add([0x1B, 0x64, 0x02]);
+      // 6. End print session & feed past tear cutter (10 FF F1 45 + ESC d 3)
+      builder.add([0x10, 0xFF, 0xF1, 0x45]);
+      builder.add([0x1B, 0x64, 0x03]);
     }
 
     return builder.toBytes();

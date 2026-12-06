@@ -70,7 +70,7 @@ class _FreestyleEditorScreenState extends State<FreestyleEditorScreen> {
       // Empty canvas as requested: User will add elements themselves!
       _elements = [];
     } else {
-      _currentSize = const LabelSize(name: '80×40 mm', widthMm: 80, heightMm: 40);
+      _currentSize = const LabelSize(name: '50×30 mm', widthMm: 50, heightMm: 30);
       _elements = [];
     }
   }
