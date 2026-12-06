@@ -116,7 +116,7 @@ class LabelElement {
     this.rotation = 0.0,
     this.text = '',
     this.fontSize = 14.0,
-    this.isBold = false,
+    this.isBold = true,
     this.isItalic = false,
     this.textAlign = TextAlign.left,
     this.barcodeData = '123456',

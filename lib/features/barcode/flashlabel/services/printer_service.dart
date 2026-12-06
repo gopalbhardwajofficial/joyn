@@ -487,7 +487,7 @@ class PrinterService extends ChangeNotifier {
     required double labelWidthMm,
     required double labelHeightMm,
     FilterMode filterMode = FilterMode.bwThreshold,
-    int threshold = 220,
+    int threshold = 230,
     int copies = 1,
   }) async {
     if (_connectedDevice == null || _writeCharacteristic == null) {
@@ -615,18 +615,23 @@ class PrinterService extends ChangeNotifier {
         ? img.copyResize(monoImage, width: printHeadDots, interpolation: img.Interpolation.nearest)
         : monoImage;
 
-    // Create an exact 384-dot wide 1-channel canvas with white background and center the image horizontally
-    final int canvasHeight = resized.height;
-    final canvas = img.Image(width: printHeadDots, height: canvasHeight, numChannels: 1);
-    img.fill(canvas, color: img.ColorRgb8(255, 255, 255));
-
+    // Direct 1-bit packed monochrome buffer: INVERT = TRUE because ESC/POS 1 is Black (burn), 0 is White
+    final int heightDots = resized.height;
     final int startX = ((printHeadDots - resized.width) ~/ 2).clamp(0, printHeadDots);
-    img.compositeImage(canvas, resized, dstX: startX, dstY: 0);
+    final rawBytes = Uint8List(widthBytes * heightDots);
 
-    final heightDots = canvas.height;
-
-    // 1-bit packed monochrome pixels: INVERT = TRUE because ESC/POS 1 is Black (burn), 0 is White (no burn)
-    final rawBytes = ImageProcessingService.encodeTo1BitBitmap(canvas, invert: true);
+    for (int y = 0; y < heightDots; y++) {
+      for (int x = 0; x < resized.width; x++) {
+        final dstX = startX + x;
+        if (dstX >= printHeadDots) break;
+        final p = resized.getPixel(x, y);
+        if (p.r < 180) {
+          final byteIndex = y * widthBytes + (dstX ~/ 8);
+          final bitPosition = 7 - (dstX % 8);
+          rawBytes[byteIndex] |= (1 << bitPosition);
+        }
+      }
+    }
 
     for (int c = 0; c < copies; c++) {
       // 1. ESC @ (0x1B, 0x40): Initialize printer & cancel any dangling modes
@@ -635,10 +640,11 @@ class PrinterService extends ChangeNotifier {
       // 2. ESC 2 (0x1B, 0x32): Default line spacing
       builder.add([0x1B, 0x32]);
 
-      // 3. ESC 7 (0x1B, 0x37, maxHeatingDots, heatingTime, heatingInterval):
-      //    Maximize thermal printhead heating time so barcodes/QR print jet-black & dark
-      final int heatTime = (80 + (_density * 8)).clamp(100, 220);
-      builder.add([0x1B, 0x37, 15, heatTime, 2]);
+      // 3. ESC 7 (0x1B, 0x37, maxHeatingDots=7, heatingTime=220, heatingInterval=25)
+      //    & DC2 # 15 (0x12, 0x23, 0x0F): Max hardware thermal density without battery brownout
+      final int heatTime = (140 + (_density * 6)).clamp(160, 240);
+      builder.add([0x1B, 0x37, 7, heatTime, 25]);
+      builder.add([0x12, 0x23, 0x0F]);
 
       // 3. GS v 0 0 xL xH yL yH: Print raster bit image
       // 0x1D, 0x76, 0x30, 0x00

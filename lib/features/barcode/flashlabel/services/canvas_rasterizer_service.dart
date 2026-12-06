@@ -96,7 +96,7 @@ class CanvasRasterizerService {
           style: TextStyle(
             color: Colors.black,
             fontSize: el.fontSize * scale,
-            fontWeight: el.isBold ? FontWeight.bold : FontWeight.normal,
+            fontWeight: el.isBold ? FontWeight.w800 : FontWeight.w600,
             fontStyle: el.isItalic ? FontStyle.italic : FontStyle.normal,
             decoration: el.isUnderline ? TextDecoration.underline : TextDecoration.none,
             letterSpacing: el.letterSpacing,
