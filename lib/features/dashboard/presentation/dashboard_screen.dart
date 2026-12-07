@@ -433,96 +433,48 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         backgroundColor: _DashColors.pageBackground,
         elevation: 0,
         scrolledUnderElevation: 0,
-        titleSpacing: 20,
+        titleSpacing: 16,
         title: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            InkWell(
-              onTap: () {
-                context.push('/business-profile');
-              },
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: _DashColors.cardBackground,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: JoynColors.border, width: 1),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.storefront_outlined,
-                  color: JoynColors.primary,
-                  size: 20,
-                ),
-              ),
-            ),
-            InkWell(
-              onTap: () {
-                context.push('/company-selection');
-              },
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        appBarTitle,
-                        style: JoynTypography.bodyLarge.copyWith(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16.5,
-                          letterSpacing: -0.3,
-                          color: const Color(0xFF1A1A1F),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: InkWell(
+                  onTap: () {
+                    context.push('/company-selection');
+                  },
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            appBarTitle,
+                            style: JoynTypography.bodyLarge.copyWith(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 20,
+                              letterSpacing: -0.4,
+                              color: const Color(0xFF1A1A1F),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                        const SizedBox(width: 4),
+                        const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 22,
+                          color: JoynColors.primary,
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 20,
-                      color: JoynColors.primary,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-            InkWell(
-              onTap: () => context.push('/cloud-backup'),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: _DashColors.cardBackground,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: JoynColors.border, width: 1),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.cloud_sync_outlined,
-                  color: JoynColors.primary,
-                  size: 20,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             InkWell(
               onTap: () {
                 setState(() => _unreadNotifications = 0);
@@ -533,8 +485,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 clipBehavior: Clip.none,
                 children: [
                   Container(
-                    width: 38,
-                    height: 38,
+                    width: 40,
+                    height: 40,
+                    padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: _DashColors.cardBackground,
                       borderRadius: BorderRadius.circular(12),
@@ -547,16 +500,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         ),
                       ],
                     ),
-                    child: const Icon(
-                      Icons.notifications_outlined,
-                      color: JoynColors.primary,
-                      size: 20,
+                    child: Image.asset(
+                      'assets/bell.png',
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
                     ),
                   ),
                   if (_unreadNotifications > 0)
                     Positioned(
-                      top: -2,
-                      right: -2,
+                      top: -3,
+                      right: -3,
                       child: Container(
                         padding: const EdgeInsets.all(4),
                         decoration: const BoxDecoration(
@@ -580,11 +533,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             const SizedBox(width: 8),
             InkWell(
-              onTap: _showSettingsMenu,
+              onTap: () {
+                context.push('/business-profile');
+              },
               borderRadius: BorderRadius.circular(12),
               child: Container(
-                width: 38,
-                height: 38,
+                width: 40,
+                height: 40,
+                padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: _DashColors.cardBackground,
                   borderRadius: BorderRadius.circular(12),
@@ -597,10 +553,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ),
                   ],
                 ),
-                child: const Icon(
-                  Icons.settings_outlined,
-                  color: JoynColors.primary,
-                  size: 20,
+                child: Image.asset(
+                  'assets/shop.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
                 ),
               ),
             ),
@@ -1462,9 +1418,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final userRole = authState.userRole;
 
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
           const Icon(Icons.more_horiz_rounded, size: 72, color: JoynColors.primary),
           const SizedBox(height: 16),
           Text(
@@ -1563,8 +1521,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            onPressed: _showSettingsMenu,
+            icon: const Icon(Icons.settings_outlined),
+            label: const Text('Settings'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0F172A),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
         ],
       ),
+    ),
     );
   }
 }
