@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:sms_autofill/sms_autofill.dart';
 import 'package:video_player/video_player.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/widgets/joyn_button.dart';
-import '../providers/auth_provider.dart';
-import 'phone_picker_bottom_sheet.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
@@ -19,20 +16,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     with WidgetsBindingObserver {
   VideoPlayerController? _videoController;
   bool _isVideoInitialized = false;
-  bool _hasAutoTriggeredPhonePicker = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initializeVideo();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_hasAutoTriggeredPhonePicker && mounted) {
-        _hasAutoTriggeredPhonePicker = true;
-        _handlePhoneLogin();
-      }
-    });
   }
 
   Future<void> _initializeVideo() async {
@@ -90,39 +79,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     WidgetsBinding.instance.removeObserver(this);
     _disposeVideoController();
     super.dispose();
-  }
-
-  Future<void> _handlePhoneLogin() async {
-    bool hasPickedNumber = false;
-    try {
-      final String? autoNumber = await SmsAutoFill().hint;
-      if (autoNumber != null && autoNumber.isNotEmpty) {
-        String digits = autoNumber.replaceAll(RegExp(r'\D'), '');
-        if (digits.length == 12 && digits.startsWith('91')) {
-          digits = digits.substring(2);
-        } else if (digits.length == 11 && (digits.startsWith('0') || digits.startsWith('1'))) {
-          digits = digits.substring(1);
-        } else if (digits.length > 10) {
-          digits = digits.substring(digits.length - 10);
-        }
-        final formatted = digits.length == 10 ? '+91 $digits' : autoNumber;
-        await ref.read(authProvider.notifier).setPhoneNumber(formatted);
-        hasPickedNumber = true;
-      }
-    } catch (_) {}
-
-    if (!mounted) return;
-
-    if (hasPickedNumber) {
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (context) => const PhonePickerBottomSheet(),
-      );
-    } else {
-      context.push('/manual-login');
-    }
   }
 
   @override
@@ -202,9 +158,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
 
 
                   JoynButton(
-                    text: 'Login with Phone Number',
+                    text: 'Get Started For Free',
                     variant: JoynButtonVariant.whiteFilled,
-                    onPressed: _handlePhoneLogin,
+                    onPressed: () {
+                      context.push('/manual-login?mode=signup');
+                    },
                   ),
 
                   const SizedBox(height: 14),
@@ -212,7 +170,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
 
                   Center(
                     child: JoynButton(
-                      text: 'Use Another Method',
+                      text: 'Already have an account? Login',
                       variant: JoynButtonVariant.text,
                       textStyle: JoynTypography.bodyMedium.copyWith(
                         color: Colors.white,

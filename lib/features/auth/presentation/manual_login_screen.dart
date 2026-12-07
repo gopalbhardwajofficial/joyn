@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:sms_autofill/sms_autofill.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/widgets/joyn_button.dart';
@@ -11,7 +12,9 @@ import '../../../core/widgets/joyn_text_field.dart';
 import '../providers/auth_provider.dart';
 
 class ManualLoginScreen extends ConsumerStatefulWidget {
-  const ManualLoginScreen({super.key});
+  const ManualLoginScreen({super.key, this.isSignUp = false});
+
+  final bool isSignUp;
 
   @override
   ConsumerState<ManualLoginScreen> createState() => _ManualLoginScreenState();
@@ -30,6 +33,39 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
       ..onTap = () => context.push('/terms-of-service');
     _privacyRecognizer = TapGestureRecognizer()
       ..onTap = () => context.push('/privacy-policy');
+
+    if (!widget.isSignUp) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _autoDetectPhoneNumber();
+        }
+      });
+    }
+  }
+
+  Future<void> _autoDetectPhoneNumber() async {
+    try {
+      final String? autoNumber = await SmsAutoFill().hint;
+      if (!mounted || autoNumber == null || autoNumber.isEmpty) return;
+
+      String digits = autoNumber.replaceAll(RegExp(r'\D'), '');
+      if (digits.length == 12 && digits.startsWith('91')) {
+        digits = digits.substring(2);
+      } else if (digits.length == 11 &&
+          (digits.startsWith('0') || digits.startsWith('1'))) {
+        digits = digits.substring(1);
+      } else if (digits.length > 10) {
+        digits = digits.substring(digits.length - 10);
+      }
+
+      if (digits.isNotEmpty) {
+        _phoneController.text = digits;
+        _phoneController.selection = TextSelection.fromPosition(
+          TextPosition(offset: digits.length),
+        );
+        await ref.read(authProvider.notifier).setPhoneNumber('+91 $digits');
+      }
+    } catch (_) {}
   }
 
   @override
@@ -119,7 +155,7 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
               const SizedBox(height: 12),
 
               Text(
-                'Sign in',
+                widget.isSignUp ? 'Create Account' : 'Sign in',
                 style: JoynTypography.heading.copyWith(
                   fontSize: 28,
                 ),
@@ -128,7 +164,9 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
               const SizedBox(height: 8),
 
               Text(
-                'Enter your mobile number to continue',
+                widget.isSignUp
+                    ? 'Enter your mobile number to get started'
+                    : 'Welcome back! Enter your mobile number to continue',
                 style: JoynTypography.subtitle,
               ),
 

@@ -66,11 +66,14 @@ final GoRouter appRouter = GoRouter(
     // --- Authentication ---
     GoRoute(
       path: '/manual-login',
-      pageBuilder: (context, state) => CustomTransitionPage(
-        key: state.pageKey,
-        child: const ManualLoginScreen(),
-        transitionsBuilder: _slideTransition,
-      ),
+      pageBuilder: (context, state) {
+        final isSignUp = state.uri.queryParameters['mode'] == 'signup';
+        return CustomTransitionPage(
+          key: state.pageKey,
+          child: ManualLoginScreen(isSignUp: isSignUp),
+          transitionsBuilder: _slideTransition,
+        );
+      },
     ),
     GoRoute(
       path: '/otp',
