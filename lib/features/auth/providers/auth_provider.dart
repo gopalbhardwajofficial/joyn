@@ -387,7 +387,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (result['success'] == true) {
       await completeLogin();
 
+      await ApiService.clearActiveBusinessId();
       await _storage?.clearUserSession();
+      await _storage?.setPhoneNumber('');
       await DatabaseHelper().clearUserData();
       await _storage?.setEmail(email);
 
@@ -408,18 +410,25 @@ class AuthNotifier extends StateNotifier<AuthState> {
         await ApiService.saveActiveBusinessId(firstBiz.id);
         await _storage?.setBusinessName(firstBiz.businessName);
       } else {
+        await ApiService.clearActiveBusinessId();
         await _storage?.setBusinessName('');
       }
 
       state = state.copyWith(
         email: email,
-        userName: displayName ?? state.userName,
+        phoneNumber: '',
+        userName: displayName ?? '',
         createdBusinesses: userBizNames,
         userBusinesses: parsedBusinesses,
+        clearActiveBusiness: firstBiz == null,
         activeBusiness: firstBiz,
         businessName: firstBiz?.businessName ?? '',
         selectedCompany: firstBiz?.businessName,
       );
+
+      if (firstBiz != null) {
+        await syncBusinessProfileFromBackend(firstBiz.id);
+      }
 
       NotificationService.syncTokenWithBackend();
     }
@@ -1118,13 +1127,21 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
+    await ApiService.clearToken();
     await ApiService.clearActiveBusinessId();
     await _storage?.clearActiveBusinessData(state.businessName);
+    await _storage?.clearUserSession();
+    await _storage?.setPhoneNumber('');
     await DatabaseHelper().clearUserData();
     await _storage?.setLoggedIn(false);
     state = state.copyWith(
       isLoggedIn: false,
       clearActiveBusiness: true,
+      phoneNumber: '',
+      userName: '',
+      email: '',
+      userBusinesses: const [],
+      createdBusinesses: const [],
       businessName: '',
       ownerName: '',
       gstNumber: '',

@@ -18,6 +18,11 @@ class ApiService {
     await prefs.setString(_keyAuthToken, token);
   }
 
+  static Future<void> clearToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_keyAuthToken);
+  }
+
   static Future<String?> getActiveBusinessId() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('active_business_id');
@@ -106,8 +111,9 @@ class ApiService {
           .timeout(const Duration(seconds: 15));
 
       final data = jsonDecode(response.body);
-      if (data['success'] == true && data['token'] != null) {
-        await saveToken(data['token']);
+      final token = (data['accessToken'] ?? data['token'])?.toString();
+      if (data['success'] == true && token != null && token.isNotEmpty) {
+        await saveToken(token);
       }
       return data;
     } catch (e) {

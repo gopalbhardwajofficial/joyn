@@ -76,12 +76,7 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
 
       if (mounted) {
         if (res['success'] == true) {
-          final businesses = (res['businesses'] as List?) ?? [];
-          if (businesses.isNotEmpty) {
-            context.go('/dashboard');
-          } else {
-            context.go('/company-selection');
-          }
+          context.go('/company-selection');
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

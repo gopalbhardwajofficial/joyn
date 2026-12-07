@@ -173,28 +173,87 @@ export async function getMyBusinessesHandler(req: FastifyRequest, reply: Fastify
 
     // 2. Member businesses (where user is added as active staff)
     const cleanPhone = (user.phone || '').replace(/\D/g, '').slice(-10);
-    if (cleanPhone) {
+    const cleanEmail = (user.email || '').trim().toLowerCase();
+
+    if (cleanPhone.length >= 10) {
       await pool.query(
         `UPDATE team_members SET user_id = $1 WHERE (phone = $2 OR phone = $3 OR RIGHT(phone, 10) = $2) AND user_id IS NULL`,
         [user.userId, cleanPhone, `+91${cleanPhone}`]
       );
     }
+    if (cleanEmail) {
+      await pool.query(
+        `UPDATE team_members SET user_id = $1 WHERE LOWER(email) = $2 AND user_id IS NULL`,
+        [user.userId, cleanEmail]
+      );
+    }
 
-    const memberRes = await pool.query(
-      `SELECT b.*, tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
-              COALESCE(r.access_sales, 1) as access_sales,
-              COALESCE(r.access_purchase, 1) as access_purchase,
-              COALESCE(r.access_inventory, 1) as access_inventory,
-              COALESCE(r.access_reports, 0) as access_reports,
-              COALESCE(r.access_admin, 0) as access_admin,
-              COALESCE(r.access_party_details, 1) as access_party_details
-       FROM team_members tm
-       JOIN business_profile b ON tm.business_id = b.id
-       LEFT JOIN roles r ON tm.role_id = r.id
-       WHERE (tm.user_id = $1 OR tm.phone = $2 OR tm.phone = $3 OR RIGHT(tm.phone, 10) = $2) AND tm.is_active = 1
-       ORDER BY tm.created_at DESC`,
-      [user.userId, cleanPhone, `+91${cleanPhone}`]
-    );
+    let memberRes;
+    if (cleanPhone.length >= 10 && cleanEmail) {
+      memberRes = await pool.query(
+        `SELECT b.*, tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
+                COALESCE(r.access_sales, 1) as access_sales,
+                COALESCE(r.access_purchase, 1) as access_purchase,
+                COALESCE(r.access_inventory, 1) as access_inventory,
+                COALESCE(r.access_reports, 0) as access_reports,
+                COALESCE(r.access_admin, 0) as access_admin,
+                COALESCE(r.access_party_details, 1) as access_party_details
+         FROM team_members tm
+         JOIN business_profile b ON tm.business_id = b.id
+         LEFT JOIN roles r ON tm.role_id = r.id
+         WHERE (tm.user_id = $1 OR tm.phone = $2 OR tm.phone = $3 OR RIGHT(tm.phone, 10) = $2 OR LOWER(tm.email) = $4) AND tm.is_active = 1
+         ORDER BY tm.created_at DESC`,
+        [user.userId, cleanPhone, `+91${cleanPhone}`, cleanEmail]
+      );
+    } else if (cleanPhone.length >= 10) {
+      memberRes = await pool.query(
+        `SELECT b.*, tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
+                COALESCE(r.access_sales, 1) as access_sales,
+                COALESCE(r.access_purchase, 1) as access_purchase,
+                COALESCE(r.access_inventory, 1) as access_inventory,
+                COALESCE(r.access_reports, 0) as access_reports,
+                COALESCE(r.access_admin, 0) as access_admin,
+                COALESCE(r.access_party_details, 1) as access_party_details
+         FROM team_members tm
+         JOIN business_profile b ON tm.business_id = b.id
+         LEFT JOIN roles r ON tm.role_id = r.id
+         WHERE (tm.user_id = $1 OR tm.phone = $2 OR tm.phone = $3 OR RIGHT(tm.phone, 10) = $2) AND tm.is_active = 1
+         ORDER BY tm.created_at DESC`,
+        [user.userId, cleanPhone, `+91${cleanPhone}`]
+      );
+    } else if (cleanEmail) {
+      memberRes = await pool.query(
+        `SELECT b.*, tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
+                COALESCE(r.access_sales, 1) as access_sales,
+                COALESCE(r.access_purchase, 1) as access_purchase,
+                COALESCE(r.access_inventory, 1) as access_inventory,
+                COALESCE(r.access_reports, 0) as access_reports,
+                COALESCE(r.access_admin, 0) as access_admin,
+                COALESCE(r.access_party_details, 1) as access_party_details
+         FROM team_members tm
+         JOIN business_profile b ON tm.business_id = b.id
+         LEFT JOIN roles r ON tm.role_id = r.id
+         WHERE (tm.user_id = $1 OR LOWER(tm.email) = $2) AND tm.is_active = 1
+         ORDER BY tm.created_at DESC`,
+        [user.userId, cleanEmail]
+      );
+    } else {
+      memberRes = await pool.query(
+        `SELECT b.*, tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
+                COALESCE(r.access_sales, 1) as access_sales,
+                COALESCE(r.access_purchase, 1) as access_purchase,
+                COALESCE(r.access_inventory, 1) as access_inventory,
+                COALESCE(r.access_reports, 0) as access_reports,
+                COALESCE(r.access_admin, 0) as access_admin,
+                COALESCE(r.access_party_details, 1) as access_party_details
+         FROM team_members tm
+         JOIN business_profile b ON tm.business_id = b.id
+         LEFT JOIN roles r ON tm.role_id = r.id
+         WHERE tm.user_id = $1 AND tm.is_active = 1
+         ORDER BY tm.created_at DESC`,
+        [user.userId]
+      );
+    }
 
     const ownedIds = new Set(ownedRes.rows.map((r: any) => r.id));
     const allRows = [
