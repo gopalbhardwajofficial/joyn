@@ -120,16 +120,24 @@ export async function sendFast2SmsWhatsAppTeamInvite(
       };
     } else {
       console.warn('Fast2SMS WhatsApp API warning:', response.data);
+      const rawMsg = response.data?.message;
+      const msgText = Array.isArray(rawMsg)
+        ? rawMsg.join(', ')
+        : (rawMsg ? String(rawMsg) : 'Fast2SMS returned non-success.');
       return {
         success: false,
-        message: response.data?.message?.[0] || 'Fast2SMS returned non-success.'
+        message: msgText
       };
     }
   } catch (error: any) {
     console.error('Fast2SMS WhatsApp API error:', error?.response?.data || error?.message || error);
+    const rawErr = error?.response?.data?.message;
+    const errText = Array.isArray(rawErr)
+      ? rawErr.join(', ')
+      : (rawErr ? String(rawErr) : (error?.message || 'Failed to dispatch WhatsApp message.'));
     return {
       success: false,
-      message: error?.response?.data?.message?.[0] || error?.message || 'Failed to dispatch WhatsApp message.'
+      message: errText
     };
   }
 }
