@@ -139,6 +139,7 @@ class AuthState {
     List<String>? createdBusinesses,
     List<UserBusinessModel>? userBusinesses,
     UserBusinessModel? activeBusiness,
+    bool clearActiveBusiness = false,
     String? ownerName,
     String? gstNumber,
     String? businessType,
@@ -179,10 +180,10 @@ class AuthState {
       email: email ?? this.email,
       resendCountdown: resendCountdown ?? this.resendCountdown,
       isTimerRunning: isTimerRunning ?? this.isTimerRunning,
-      selectedCompany: selectedCompany ?? this.selectedCompany,
+      selectedCompany: clearActiveBusiness ? null : (selectedCompany ?? this.selectedCompany),
       createdBusinesses: createdBusinesses ?? this.createdBusinesses,
       userBusinesses: userBusinesses ?? this.userBusinesses,
-      activeBusiness: activeBusiness ?? this.activeBusiness,
+      activeBusiness: clearActiveBusiness ? null : (activeBusiness ?? this.activeBusiness),
       ownerName: ownerName ?? this.ownerName,
       gstNumber: gstNumber ?? this.gstNumber,
       businessType: businessType ?? this.businessType,
@@ -466,6 +467,46 @@ class AuthNotifier extends StateNotifier<AuthState> {
         selectedCompany: activeBiz?.businessName,
       );
     }
+  }
+
+  Future<void> clearDeletedBusiness({
+    required String businessId,
+    required String businessName,
+  }) async {
+    await ApiService.clearActiveBusinessId();
+    await _storage?.clearActiveBusinessData(businessName);
+    await DatabaseHelper().clearUserData();
+
+    final remainingBusinesses = state.userBusinesses
+        .where((b) => b.id != businessId)
+        .toList();
+    final remainingNames = remainingBusinesses.isNotEmpty
+        ? remainingBusinesses
+            .map((b) => b.businessName)
+            .where((n) => n.isNotEmpty)
+            .toList()
+        : state.createdBusinesses
+            .where((n) => n != businessName)
+            .toList();
+
+    state = state.copyWith(
+      clearActiveBusiness: true,
+      businessName: '',
+      userBusinesses: remainingBusinesses,
+      createdBusinesses: remainingNames,
+      ownerName: '',
+      gstNumber: '',
+      phone2: '',
+      website: '',
+      address: '',
+      city: '',
+      pincode: '',
+      description: '',
+      hasLogo: false,
+      hasSignature: false,
+      logoImagePath: null,
+      signatureImagePath: null,
+    );
   }
 
   Future<void> updateBusinessInfo({

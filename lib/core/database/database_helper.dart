@@ -444,6 +444,10 @@ class DatabaseHelper {
       await db.delete('sales_orders');
       await db.delete('purchase_orders');
       await db.delete('payments');
+      await db.delete('categories');
+      await db.delete('locations');
+      await db.delete('roles');
+      await db.delete('team_members');
     } catch (e) {
       debugPrint('Error clearing local SQLite user data: $e');
     }

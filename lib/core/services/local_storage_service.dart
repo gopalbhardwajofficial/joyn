@@ -165,6 +165,35 @@ class LocalStorageService {
   bool get showCategoryOnCard => _prefs?.getBool(_keyShowCategoryOnCard) ?? false;
   Future<void> setShowCategoryOnCard(bool v) => _prefs?.setBool(_keyShowCategoryOnCard, v) ?? Future.value();
 
+  Future<void> clearActiveBusinessData(String deletedBusinessName) async {
+    final updated = businessesList
+        .where((name) => name != deletedBusinessName)
+        .toList();
+    await _prefs?.setStringList(_keyBusinessesList, updated);
+    await _prefs?.remove(_keyBusinessId);
+    await _prefs?.remove(_keyBusinessName);
+    await _prefs?.remove(_keyOwnerName);
+    await _prefs?.remove(_keyGstNumber);
+    await _prefs?.remove(_keyBusinessType);
+    await _prefs?.remove(_keyBusinessCategory);
+    await _prefs?.remove(_keyPhone2);
+    await _prefs?.remove(_keyWebsite);
+    await _prefs?.remove(_keyAddress);
+    await _prefs?.remove(_keyCity);
+    await _prefs?.remove(_keyState);
+    await _prefs?.remove(_keyPincode);
+    await _prefs?.remove(_keyCountry);
+    await _prefs?.remove(_keyDescription);
+    await _prefs?.remove(_keyBooksStartDate);
+    await _prefs?.remove(_keyHasLogo);
+    await _prefs?.remove(_keyHasSignature);
+    await _prefs?.remove(_keyLogoImagePath);
+    await _prefs?.remove(_keySignatureImagePath);
+    await _prefs?.remove(_keyShowGstOnCard);
+    await _prefs?.remove(_keyShowBusinessTypeOnCard);
+    await _prefs?.remove(_keyShowCategoryOnCard);
+  }
+
   Future<void> clearSession() async {
     await _prefs?.clear();
   }

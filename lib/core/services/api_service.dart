@@ -28,6 +28,11 @@ class ApiService {
     await prefs.setString('active_business_id', businessId);
   }
 
+  static Future<void> clearActiveBusinessId() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('active_business_id');
+  }
+
   static Future<Map<String, String>> _getHeaders([String? businessId]) async {
     final token = await getToken();
     String? bId = businessId;

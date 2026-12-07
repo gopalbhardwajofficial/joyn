@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -2946,10 +2947,6 @@ class _BusinessProfileScreenState
           Row(
             children: [
               _buildStatusPill('active', 'Active', Icons.check_circle_outline_rounded, JoynColors.success),
-              const SizedBox(width: 8),
-              _buildStatusPill('inactive', 'Inactive', Icons.pause_circle_outline_rounded, Colors.orange),
-              const SizedBox(width: 8),
-              _buildStatusPill('archived', 'Archive', Icons.archive_outlined, Colors.blueGrey),
             ],
           ),
           const SizedBox(height: 16),
@@ -3014,32 +3011,342 @@ class _BusinessProfileScreenState
   }
 
   void _confirmDeleteBusiness() {
+    final authState = ref.read(authProvider);
+    final businessName = authState.activeBusiness?.businessName.isNotEmpty == true
+        ? authState.activeBusiness!.businessName
+        : (authState.businessName.isNotEmpty ? authState.businessName : 'this business');
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Business', style: TextStyle(fontWeight: FontWeight.w800)),
-        content: const Text(
-          'Are you sure you want to permanently delete this business? All orders, parties, and ledger records associated with this business will be removed.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final bizId = LocalStorageService().businessId;
-              if (bizId.isNotEmpty) {
-                await ApiService.deleteBusiness(bizId);
-              }
-              if (mounted) {
-                context.go('/company-selection');
-              }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-            child: const Text('Delete Permanently'),
-          ),
-        ],
+      barrierDismissible: false,
+      builder: (ctx) => _DeleteBusinessDialog(
+        businessName: businessName,
+        onConfirmDelete: () async {
+          final storedActiveId = await ApiService.getActiveBusinessId() ?? '';
+          final bizId = authState.activeBusiness?.id.isNotEmpty == true
+              ? authState.activeBusiness!.id
+              : (storedActiveId.isNotEmpty ? storedActiveId : LocalStorageService().businessId);
+
+          if (bizId.isEmpty) {
+            return 'Unable to find active business ID. Please re-select the business and try again.';
+          }
+
+          final res = await ApiService.deleteBusiness(bizId);
+          if (res['success'] != true) {
+            return (res['message'] as String?) ?? 'Failed to delete business from server.';
+          }
+
+          await ref.read(authProvider.notifier).clearDeletedBusiness(
+            businessId: bizId,
+            businessName: businessName,
+          );
+          return null;
+        },
+        onSuccess: () {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('"$businessName" deleted permanently.'),
+              backgroundColor: JoynColors.success,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          context.go('/company-selection');
+        },
       ),
     );
   }
 
+}
+
+class _DeleteBusinessDialog extends StatefulWidget {
+  final String businessName;
+  final Future<String?> Function() onConfirmDelete;
+  final VoidCallback onSuccess;
+
+  const _DeleteBusinessDialog({
+    required this.businessName,
+    required this.onConfirmDelete,
+    required this.onSuccess,
+  });
+
+  @override
+  State<_DeleteBusinessDialog> createState() => _DeleteBusinessDialogState();
+}
+
+class _DeleteBusinessDialogState extends State<_DeleteBusinessDialog> {
+  static const int _initialCountdownSeconds = 20;
+
+  final TextEditingController _confirmController = TextEditingController();
+  Timer? _timer;
+  int _secondsRemaining = _initialCountdownSeconds;
+  bool _isDeleting = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_secondsRemaining <= 1) {
+        timer.cancel();
+        setState(() => _secondsRemaining = 0);
+      } else {
+        setState(() => _secondsRemaining--);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  bool get _isInputValid => _confirmController.text.trim() == 'DELETE';
+  bool get _canDelete => !_isDeleting && _secondsRemaining == 0 && _isInputValid;
+
+  Future<void> _handleDelete() async {
+    if (!_canDelete) return;
+    setState(() {
+      _isDeleting = true;
+      _errorMessage = null;
+    });
+
+    final error = await widget.onConfirmDelete();
+    if (!mounted) return;
+
+    if (error != null) {
+      setState(() {
+        _isDeleting = false;
+        _errorMessage = error;
+      });
+      return;
+    }
+
+    Navigator.of(context).pop();
+    widget.onSuccess();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = (_initialCountdownSeconds - _secondsRemaining) / _initialCountdownSeconds;
+
+    return PopScope(
+      canPop: !_isDeleting,
+      child: Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade50,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.red.shade200),
+                    ),
+                    child: const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 24),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Delete Business',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: JoynColors.primary),
+                        ),
+                        Text(
+                          widget.businessName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.red.shade700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.red.shade200),
+                ),
+                child: const Text(
+                  'This action is permanent and cannot be undone. All sales, purchases, parties, inventory, payments, and team records for this business will be permanently deleted from both your device and the server.',
+                  style: TextStyle(fontSize: 12.5, height: 1.45, color: Color(0xFF7F1D1D), fontWeight: FontWeight.w500),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: _secondsRemaining == 0 ? JoynColors.success.withValues(alpha: 0.08) : Colors.orange.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _secondsRemaining == 0 ? JoynColors.success.withValues(alpha: 0.3) : Colors.orange.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _secondsRemaining > 0
+                              ? 'Safety cooldown active'
+                              : 'Safety cooldown complete',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: _secondsRemaining == 0 ? JoynColors.success : Colors.orange.shade800,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: _secondsRemaining == 0 ? JoynColors.success : Colors.orange.shade700,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            _secondsRemaining > 0 ? '${_secondsRemaining}s' : 'READY',
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 5,
+                        backgroundColor: Colors.black.withValues(alpha: 0.08),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          _secondsRemaining == 0 ? JoynColors.success : Colors.orange.shade700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Type DELETE in capital letters to confirm:',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: JoynColors.primary),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _confirmController,
+                enabled: !_isDeleting,
+                textCapitalization: TextCapitalization.characters,
+                autocorrect: false,
+                enableSuggestions: false,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'DELETE',
+                  filled: true,
+                  fillColor: JoynColors.chipBackground,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: JoynColors.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: _isInputValid ? Colors.red.shade400 : JoynColors.border,
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: _isInputValid ? Colors.red : JoynColors.primary,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+                style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.5),
+              ),
+              if (_errorMessage != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.red.shade300),
+                  ),
+                  child: Text(
+                    _errorMessage!,
+                    style: TextStyle(fontSize: 12, color: Colors.red.shade800, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _isDeleting ? null : () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        side: const BorderSide(color: JoynColors.border),
+                      ),
+                      child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w700, color: JoynColors.primary)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: _canDelete ? _handleDelete : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red,
+                        disabledBackgroundColor: Colors.red.withValues(alpha: 0.28),
+                        foregroundColor: Colors.white,
+                        disabledForegroundColor: Colors.white.withValues(alpha: 0.75),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        elevation: 0,
+                      ),
+                      child: _isDeleting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                            )
+                          : Text(
+                              _secondsRemaining > 0
+                                  ? 'Delete (${_secondsRemaining}s)'
+                                  : 'Delete Permanently',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

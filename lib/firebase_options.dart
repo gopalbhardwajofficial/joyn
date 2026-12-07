@@ -51,18 +51,19 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyB85owS9cOqdB3dzGBJXCIpfuJ0eyyJ1YY',
-    appId: '1:1031382782366:android:0d5cbe395bbbcd912e068f',
+    appId: '1:1031382782366:android:9dced1c8e6b875232e068f',
     messagingSenderId: '1031382782366',
     projectId: 'joyn-app-31798',
     storageBucket: 'joyn-app-31798.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyCbMfAFWQq4909XJffgfnscXFE3vj9pzFU',
-    appId: '1:1031382782366:ios:3654401fa6f529fa2e068f',
+    appId: '1:1031382782366:ios:492a9f5d135a73652e068f',
     messagingSenderId: '1031382782366',
     projectId: 'joyn-app-31798',
     storageBucket: 'joyn-app-31798.firebasestorage.app',
+    androidClientId: '1031382782366-5e3dog1ce4di79ep7gruapv49mf0tkof.apps.googleusercontent.com',
+    iosClientId: '1031382782366-4dgmhj4l8k8jkjh565mh1djql8r6tgdc.apps.googleusercontent.com',
     iosBundleId: 'com.joynonline.app',
   );
 }
