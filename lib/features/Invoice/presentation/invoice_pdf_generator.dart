@@ -84,6 +84,26 @@ class InvoicePdfGenerator {
       } catch (_) {}
     }
 
+    // Prepare Signature if available
+    pw.MemoryImage? signatureImage;
+    if (data.signaturePath != null && data.signaturePath!.isNotEmpty) {
+      try {
+        final sigFile = File(data.signaturePath!);
+        if (sigFile.existsSync()) {
+          signatureImage = pw.MemoryImage(sigFile.readAsBytesSync());
+        }
+      } catch (_) {}
+    }
+    if (signatureImage == null && data.signatureUrl != null && data.signatureUrl!.isNotEmpty) {
+      try {
+        final url = data.signatureUrl!;
+        if (url.startsWith('data:image') || (!url.startsWith('http') && url.length > 80)) {
+          final b64 = url.contains(',') ? url.split(',')[1] : url;
+          signatureImage = pw.MemoryImage(base64Decode(b64.trim()));
+        }
+      } catch (_) {}
+    }
+
     final hasTax = data.items.any((i) => i.taxRate > 0);
     final totalTaxAmount = data.items.fold<double>(0, (sum, i) => sum + i.taxAmount);
     final taxableAmount = data.totalAmount - totalTaxAmount;
@@ -542,7 +562,17 @@ class InvoicePdfGenerator {
                         style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
                         textAlign: pw.TextAlign.center,
                       ),
-                      pw.SizedBox(height: 38),
+                      if (signatureImage != null) ...[
+                        pw.SizedBox(height: 4),
+                        pw.Image(
+                          signatureImage,
+                          width: 110,
+                          height: 34,
+                          fit: pw.BoxFit.contain,
+                        ),
+                        pw.SizedBox(height: 4),
+                      ] else
+                        pw.SizedBox(height: 38),
                       pw.Container(
                         width: 140,
                         decoration: const pw.BoxDecoration(
@@ -551,7 +581,7 @@ class InvoicePdfGenerator {
                         alignment: pw.Alignment.center,
                         padding: const pw.EdgeInsets.only(top: 3),
                         child: pw.Text(
-                          'Authorized Signatory',
+                          'Authorised Signatory',
                           style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey800),
                         ),
                       ),

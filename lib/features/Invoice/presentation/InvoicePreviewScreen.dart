@@ -74,6 +74,8 @@ class InvoicePreviewData {
     this.termsAndConditions = '',
     this.logoPath,
     this.logoUrl,
+    this.signaturePath,
+    this.signatureUrl,
     this.bankName = '',
     this.accountNumber = '',
     this.ifscCode = '',
@@ -101,6 +103,8 @@ class InvoicePreviewData {
   final String termsAndConditions;
   final String? logoPath;
   final String? logoUrl;
+  final String? signaturePath;
+  final String? signatureUrl;
   final String bankName;
   final String accountNumber;
   final String ifscCode;
@@ -643,6 +647,87 @@ Widget _buildFallbackInitial(InvoicePreviewData data, double size, bool isWhiteT
   );
 }
 
+Widget _buildSignatureImage(InvoicePreviewData data) {
+  if (data.signaturePath != null && data.signaturePath!.isNotEmpty) {
+    try {
+      final file = File(data.signaturePath!);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
+          height: 36,
+          width: 110,
+          fit: BoxFit.contain,
+        );
+      }
+    } catch (_) {}
+  }
+
+  if (data.signatureUrl != null && data.signatureUrl!.isNotEmpty) {
+    try {
+      final url = data.signatureUrl!;
+      if (url.startsWith('data:image') || (!url.startsWith('http') && url.length > 80)) {
+        final b64 = url.contains(',') ? url.split(',')[1] : url;
+        final bytes = base64Decode(b64.trim());
+        return Image.memory(
+          bytes,
+          height: 36,
+          width: 110,
+          fit: BoxFit.contain,
+        );
+      } else if (url.startsWith('http')) {
+        return Image.network(
+          url,
+          height: 36,
+          width: 110,
+          fit: BoxFit.contain,
+        );
+      }
+    } catch (_) {}
+  }
+
+  return const SizedBox(height: 28);
+}
+
+class _SignatureFooter extends StatelessWidget {
+  const _SignatureFooter({required this.data});
+  final InvoicePreviewData data;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              'For ${data.businessName}',
+              style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 4),
+            _buildSignatureImage(data),
+            const SizedBox(height: 4),
+            Container(
+              width: 120,
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: Colors.grey.shade500, width: 0.8)),
+              ),
+              padding: const EdgeInsets.only(top: 3),
+              alignment: Alignment.center,
+              child: const Text(
+                'Authorised Signatory',
+                style: TextStyle(fontSize: 8.5, color: Colors.black87, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // ============================================================
 // THEME: Tally / Landscape 1 / Landscape 2
 // ============================================================
@@ -731,6 +816,7 @@ class _SimpleInvoiceCard extends StatelessWidget {
               ],
             ),
           ),
+          _SignatureFooter(data: data),
         ],
       ),
     );
@@ -831,6 +917,7 @@ class _GstInvoiceCard extends StatelessWidget {
               ),
             ],
           ),
+          _SignatureFooter(data: data),
         ],
       ),
     );
@@ -921,6 +1008,7 @@ class _ModernEliteCard extends StatelessWidget {
               ],
             ),
           ),
+          _SignatureFooter(data: data),
         ],
       ),
     );
@@ -1030,6 +1118,7 @@ class _DoubleDivineCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                _SignatureFooter(data: data),
               ],
             ),
           ),

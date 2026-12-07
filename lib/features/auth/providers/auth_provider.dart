@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/database_helper.dart';
@@ -615,6 +617,20 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (showBusinessTypeOnCard != null) await _storage?.setShowBusinessTypeOnCard(showBusinessTypeOnCard);
     if (showCategoryOnCard != null) await _storage?.setShowCategoryOnCard(showCategoryOnCard);
 
+    String? resolvedSignatureUrl = signatureUrl ?? state.signatureUrl;
+    if (signatureImagePath != null && signatureImagePath.isNotEmpty) {
+      try {
+        final sigFile = File(signatureImagePath);
+        if (sigFile.existsSync()) {
+          final bytes = await sigFile.readAsBytes();
+          final b64Sig = 'data:image/png;base64,${base64Encode(bytes)}';
+          resolvedSignatureUrl = b64Sig;
+          ApiService.uploadBusinessSignature(signatureData: b64Sig)
+              .catchError((_) => <String, dynamic>{'success': false});
+        }
+      } catch (_) {}
+    }
+
     final profile = BusinessProfileModel(
       businessName: businessName,
       ownerName: ownerName,
@@ -648,7 +664,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       invoiceTerms: invoiceTerms ?? state.invoiceTerms,
       showUpiQr: showUpiQr ?? state.showUpiQr,
       logoUrl: logoUrl ?? state.logoUrl,
-      signatureUrl: signatureUrl ?? state.signatureUrl,
+      signatureUrl: resolvedSignatureUrl,
     );
 
     await _businessProfileRepository.saveBusinessProfile(profile);
@@ -694,6 +710,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       'invoiceColorHex': invoiceColorHex ?? state.invoiceColorHex,
       'invoiceTerms': invoiceTerms ?? state.invoiceTerms,
       'showUpiQr': showUpiQr ?? state.showUpiQr,
+      if (resolvedSignatureUrl != null && resolvedSignatureUrl.isNotEmpty)
+        'signatureUrl': resolvedSignatureUrl,
     }).catchError((_) => <String, dynamic>{'success': false});
 
     List<UserBusinessModel> updatedUserBusinesses = List.from(state.userBusinesses);
@@ -752,7 +770,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       invoiceTerms: invoiceTerms ?? state.invoiceTerms,
       showUpiQr: showUpiQr ?? state.showUpiQr,
       logoUrl: logoUrl ?? state.logoUrl,
-      signatureUrl: signatureUrl ?? state.signatureUrl,
+      signatureUrl: resolvedSignatureUrl,
     );
   }
 

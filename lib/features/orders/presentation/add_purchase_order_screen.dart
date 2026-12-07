@@ -1192,6 +1192,8 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
             termsAndConditions: _selectedTerms ?? '',
             logoPath: profile?.logoPath,
             logoUrl: profile?.logoUrl,
+            signaturePath: profile?.signaturePath,
+            signatureUrl: profile?.signatureUrl,
             bankName: profile?.bankName ?? '',
             accountNumber: profile?.accountNumber ?? '',
             ifscCode: profile?.ifscCode ?? '',

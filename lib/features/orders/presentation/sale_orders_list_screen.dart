@@ -1,11 +1,18 @@
 // lib/features/orders/presentation/sale_orders_list_screen.dart
 
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/router/route_observer.dart';
+import '../../../core/services/local_storage_service.dart';
+import '../../business_profile/data/business_profile_repository.dart';
+import '../../Invoice/presentation/InvoicePreviewScreen.dart';
+import '../../Invoice/presentation/invoice_pdf_generator.dart';
 import '../models/sales_models.dart';
 import '../data/sales_repository.dart';
 import 'add_sale_order_screen.dart';
@@ -236,15 +243,82 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
     _loadOrders();
   }
 
-  void _comingSoon(String what) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$what coming soon'),
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
+  Future<InvoicePreviewData> _buildPreviewData(SaleOrderModel order) async {
+    final profile = await BusinessProfileRepository().getBusinessProfile();
+    final bizAddr = [
+      if (profile?.address.isNotEmpty == true) profile!.address,
+      if (profile?.city.isNotEmpty == true) profile!.city,
+      if (profile?.state.isNotEmpty == true) profile!.state,
+      if (profile?.pincode.isNotEmpty == true) profile!.pincode,
+    ].join(', ');
+    final resolvedBusinessName =
+        (profile?.businessName.isNotEmpty == true && profile?.businessName != 'My Business')
+            ? profile!.businessName
+            : (LocalStorageService().businessName.isNotEmpty
+                ? LocalStorageService().businessName
+                : 'JOYN Enterprise');
+    final orderItems = order.items
+        .map((m) => OrderItemModel.fromJson(Map<String, dynamic>.from(m)))
+        .toList();
+
+    return InvoicePreviewData(
+      invoiceNo: order.invoiceNo,
+      date: order.date,
+      customerName: order.isOneTimeCustomer
+          ? 'One Time Customer'
+          : (order.customerName.isNotEmpty ? order.customerName : 'Customer'),
+      customerPhone: order.isOneTimeCustomer ? '' : order.customerPhone,
+      items: orderItems,
+      totalAmount: order.totalAmount,
+      receivedAmount: order.receivedAmount,
+      businessName: resolvedBusinessName,
+      businessPhone: profile?.phone1 ?? LocalStorageService().phoneNumber,
+      businessEmail: profile?.email ?? LocalStorageService().email,
+      businessAddress: bizAddr,
+      businessGstin: profile?.gstNumber ?? '',
+      stateOfSupply: order.stateOfSupply,
+      paymentMode: order.paymentType,
+      termsAndConditions: order.termsAndConditions,
+      logoPath: profile?.logoPath,
+      logoUrl: profile?.logoUrl,
+      signaturePath: profile?.signaturePath,
+      signatureUrl: profile?.signatureUrl,
+      bankName: profile?.bankName ?? '',
+      accountNumber: profile?.accountNumber ?? '',
+      ifscCode: profile?.ifscCode ?? '',
+      upiId: profile?.upiId ?? '',
+      title: 'Tax Invoice',
     );
+  }
+
+  Future<void> _openPrintPreview(SaleOrderModel order) async {
+    HapticFeedback.lightImpact();
+    final data = await _buildPreviewData(order);
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => InvoicePreviewScreen(data: data)),
+    );
+  }
+
+  Future<void> _shareOrderPdf(SaleOrderModel order) async {
+    HapticFeedback.lightImpact();
+    try {
+      final data = await _buildPreviewData(order);
+      final bytes = await InvoicePdfGenerator.generate(data);
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/Invoice_${order.invoiceNo}.pdf');
+      await file.writeAsBytes(bytes);
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'Tax Invoice INV-${order.invoiceNo} from ${data.businessName}',
+        subject: 'Tax Invoice INV-${order.invoiceNo}',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to share Invoice PDF: $e')),
+      );
+    }
   }
 
   Future<void> _deleteOrder(SaleOrderModel order) async {
@@ -480,8 +554,8 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
       balance: _balanceOf(order),
       onTap: () => _openDetail(order),
       onView: () => _openDetail(order),
-      onPrint: () => _comingSoon('Print'),
-      onShare: () => _comingSoon('Share'),
+      onPrint: () => _openPrintPreview(order),
+      onShare: () => _shareOrderPdf(order),
       onDelete: () => _deleteOrder(order),
     );
   }

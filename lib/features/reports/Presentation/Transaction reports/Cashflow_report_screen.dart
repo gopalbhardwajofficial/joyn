@@ -40,6 +40,61 @@ class _CashflowReportScreenState extends State<CashflowReportScreen> with Single
 
   List<CashTxn> moneyInTxns = [];
   List<CashTxn> moneyOutTxns = [];
+  String _searchQuery = '';
+
+  List<CashTxn> get _filteredInTxns {
+    if (_searchQuery.isEmpty) return moneyInTxns;
+    final q = _searchQuery.toLowerCase();
+    return moneyInTxns
+        .where((t) => t.name.toLowerCase().contains(q) || t.txnType.toLowerCase().contains(q))
+        .toList();
+  }
+
+  List<CashTxn> get _filteredOutTxns {
+    if (_searchQuery.isEmpty) return moneyOutTxns;
+    final q = _searchQuery.toLowerCase();
+    return moneyOutTxns
+        .where((t) => t.name.toLowerCase().contains(q) || t.txnType.toLowerCase().contains(q))
+        .toList();
+  }
+
+  void _showSearchDialog() {
+    final ctrl = TextEditingController(text: _searchQuery);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Search Cashflow'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Party name or transaction type...',
+            prefixIcon: Icon(Icons.search_rounded),
+          ),
+          onSubmitted: (val) {
+            setState(() => _searchQuery = val.trim());
+            Navigator.pop(ctx);
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              setState(() => _searchQuery = '');
+              Navigator.pop(ctx);
+            },
+            child: const Text('Clear'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              setState(() => _searchQuery = ctrl.text.trim());
+              Navigator.pop(ctx);
+            },
+            child: const Text('Search'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -418,8 +473,11 @@ class _CashflowReportScreenState extends State<CashflowReportScreen> with Single
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.search_rounded, color: JoynColors.primary),
-            onPressed: () => _showSnackBar('Search coming soon!'),
+            icon: Icon(
+              _searchQuery.isNotEmpty ? Icons.search_off_rounded : Icons.search_rounded,
+              color: JoynColors.primary,
+            ),
+            onPressed: _showSearchDialog,
           ),
           _buildAppBarIconButton(
             label: 'Pdf',
@@ -456,10 +514,10 @@ class _CashflowReportScreenState extends State<CashflowReportScreen> with Single
                     controller: _tabController,
                     children: [
                       _TxnListView(
-                        txns: moneyInTxns,
+                        txns: _filteredInTxns,
                         amountColor: JoynColors.success,
                         totalLabel: 'Total Money In',
-                        totalValue: moneyInTxns.fold(0.0, (s, t) => s + t.amount),
+                        totalValue: _filteredInTxns.fold(0.0, (s, t) => s + t.amount),
                         totalPrefix: '+',
                         totalColor: const Color(0xFF4ADE80),
                         currency: currency,
@@ -467,10 +525,10 @@ class _CashflowReportScreenState extends State<CashflowReportScreen> with Single
                         closingCash: closingCash,
                       ),
                       _TxnListView(
-                        txns: moneyOutTxns,
+                        txns: _filteredOutTxns,
                         amountColor: JoynColors.error,
                         totalLabel: 'Total Money Out',
-                        totalValue: moneyOutTxns.fold(0.0, (s, t) => s + t.amount),
+                        totalValue: _filteredOutTxns.fold(0.0, (s, t) => s + t.amount),
                         totalPrefix: '-',
                         totalColor: const Color(0xFFF87171),
                         currency: currency,

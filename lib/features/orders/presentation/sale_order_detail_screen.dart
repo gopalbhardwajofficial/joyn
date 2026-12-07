@@ -429,6 +429,8 @@ class _SaleOrderDetailScreenState extends State<SaleOrderDetailScreen> {
                         termsAndConditions: _order.termsAndConditions,
                         logoPath: profile?.logoPath,
                         logoUrl: profile?.logoUrl,
+                        signaturePath: profile?.signaturePath,
+                        signatureUrl: profile?.signatureUrl,
                         bankName: profile?.bankName ?? '',
                         accountNumber: profile?.accountNumber ?? '',
                         ifscCode: profile?.ifscCode ?? '',

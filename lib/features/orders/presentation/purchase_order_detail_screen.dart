@@ -370,6 +370,8 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
             businessGstin: profile?.gstNumber ?? '',
             logoPath: profile?.logoPath,
             logoUrl: profile?.logoUrl,
+            signaturePath: profile?.signaturePath,
+            signatureUrl: profile?.signatureUrl,
             bankName: profile?.bankName ?? '',
             accountNumber: profile?.accountNumber ?? '',
             ifscCode: profile?.ifscCode ?? '',

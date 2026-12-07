@@ -135,6 +135,8 @@ class _PaymentInScreenState extends State<PaymentInScreen> {
             paymentMode: payment.paymentType,
             logoPath: profile?.logoPath,
             logoUrl: profile?.logoUrl,
+            signaturePath: profile?.signaturePath,
+            signatureUrl: profile?.signatureUrl,
             bankName: profile?.bankName ?? '',
             accountNumber: profile?.accountNumber ?? '',
             ifscCode: profile?.ifscCode ?? '',
