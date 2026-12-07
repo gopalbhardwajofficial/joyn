@@ -362,50 +362,147 @@ class SalesRepository {
     return maps.map((map) => InventoryItemModel.fromDb(map)).toList();
   }
 
-  Future<void> insertItem(InventoryItemModel item) async {
+  Map<String, dynamic> _buildItemApiPayload(InventoryItemModel item,
+      {int? itemNum, String? itemCode}) {
+    return {
+      'id': item.id,
+      'name': item.name,
+      'sku': item.sku,
+      'barcode': item.barcode,
+      'barcodeMode': item.barcodeMode,
+      'sellingPrice': item.sellingPrice,
+      'purchasePrice': item.purchasePrice,
+      'salePriceTaxMode': item.salePriceTaxMode.name,
+      'purchasePriceTaxMode': item.purchasePriceTaxMode.name,
+      'discountOnSalePrice': item.discountOnSalePrice,
+      'discountType': item.discountType.name,
+      'taxRateLabel': item.taxRateLabel,
+      'taxRatePercent': item.taxRatePercent,
+      'stock': item.stock,
+      'unit': item.unit,
+      'category': item.category,
+      'hsnSac': item.hsnSac,
+      'location': item.location,
+      'itemNumber': itemNum ?? item.itemNumber,
+      'itemCode': itemCode ?? item.itemCode,
+    };
+  }
+
+  Future<InventoryItemModel> insertItem(InventoryItemModel item) async {
     final db = await _readyDb();
-    int itemNum = item.itemNumber ?? 0;
-    String itemCode = item.itemCode ?? '';
+
+    // Prevent local duplicate items with the same trimmed name
+    final existingByName = await db.query(
+      'items',
+      where: 'LOWER(TRIM(name)) = LOWER(TRIM(?))',
+      whereArgs: [item.name],
+      limit: 1,
+    );
+
+    final targetId = existingByName.isNotEmpty
+        ? (existingByName.first['id'] as String)
+        : item.id;
+
+    int itemNum = item.itemNumber ??
+        (existingByName.isNotEmpty
+            ? (existingByName.first['itemNumber'] as num?)?.toInt() ?? 0
+            : 0);
+    String itemCode = item.itemCode ??
+        (existingByName.isNotEmpty
+            ? (existingByName.first['itemCode'] as String?) ?? ''
+            : '');
     if (itemNum <= 0) {
       final maxVal = Sqflite.firstIntValue(
-              await db.rawQuery('SELECT MAX(itemNumber) FROM items')) ?? 1000;
+              await db.rawQuery('SELECT MAX(itemNumber) FROM items')) ??
+          1000;
       itemNum = (maxVal < 1000 ? 1000 : maxVal) + 1;
       itemCode = 'ITM-$itemNum';
     }
-    final itemToSave = item.copyWith(itemNumber: itemNum, itemCode: itemCode);
+
+    var itemToSave = InventoryItemModel(
+      id: targetId,
+      name: item.name,
+      qty: item.qty,
+      sku: item.sku,
+      barcode: item.barcode,
+      unit: item.unit,
+      category: item.category,
+      hsnSac: item.hsnSac,
+      location: item.location,
+      barcodeMode: item.barcodeMode,
+      photoPath: item.photoPath,
+      purchasePrice: item.purchasePrice,
+      sellingPrice: item.sellingPrice,
+      salePriceTaxMode: item.salePriceTaxMode,
+      discountOnSalePrice: item.discountOnSalePrice,
+      discountType: item.discountType,
+      purchasePriceTaxMode: item.purchasePriceTaxMode,
+      taxRateLabel: item.taxRateLabel,
+      taxRatePercent: item.taxRatePercent,
+      stock: item.stock,
+      createdAt: item.createdAt,
+      itemNumber: itemNum,
+      itemCode: itemCode,
+    );
 
     await db.insert('items', itemToSave.toDb(),
         conflictAlgorithm: ConflictAlgorithm.replace);
 
-    final apiPayload = {
-      'id': itemToSave.id,
-      'name': itemToSave.name,
-      'sku': itemToSave.barcode,
-      'barcode': itemToSave.barcode,
-      'selling_price': itemToSave.sellingPrice,
-      'purchase_price': itemToSave.purchasePrice,
-      'tax_rate': itemToSave.taxRatePercent,
-      'current_stock': itemToSave.stock,
-      'unit': itemToSave.unit,
-      'category': itemToSave.category,
-      'hsn_sac': itemToSave.hsnSac,
-      'item_number': itemNum,
-      'item_code': itemCode,
-    };
+    final apiPayload = _buildItemApiPayload(itemToSave,
+        itemNum: itemNum, itemCode: itemCode);
 
     try {
-      ApiService.createItem(apiPayload).then((res) async {
-        if (res['success'] != true) {
-          final sync = await SyncService.getInstance();
-          await sync.queueMutation(collection: 'items', data: apiPayload);
+      final res = await ApiService.createItem(apiPayload);
+      if (res['success'] == true && res['item'] is Map) {
+        final remote = Map<String, dynamic>.from(res['item'] as Map);
+        final remoteId = remote['id']?.toString() ?? '';
+        final remoteNum = (remote['itemNumber'] as num?)?.toInt() ?? itemNum;
+        final remoteCode = remote['itemCode']?.toString() ?? itemCode;
+        if (remoteId.isNotEmpty && remoteId != itemToSave.id) {
+          await db.delete('items', where: 'id = ?', whereArgs: [itemToSave.id]);
+          itemToSave = InventoryItemModel(
+            id: remoteId,
+            name: itemToSave.name,
+            qty: itemToSave.qty,
+            sku: itemToSave.sku,
+            barcode: itemToSave.barcode,
+            unit: itemToSave.unit,
+            category: itemToSave.category,
+            hsnSac: itemToSave.hsnSac,
+            location: itemToSave.location,
+            barcodeMode: itemToSave.barcodeMode,
+            photoPath: itemToSave.photoPath,
+            purchasePrice: itemToSave.purchasePrice,
+            sellingPrice: itemToSave.sellingPrice,
+            salePriceTaxMode: itemToSave.salePriceTaxMode,
+            discountOnSalePrice: itemToSave.discountOnSalePrice,
+            discountType: itemToSave.discountType,
+            purchasePriceTaxMode: itemToSave.purchasePriceTaxMode,
+            taxRateLabel: itemToSave.taxRateLabel,
+            taxRatePercent: itemToSave.taxRatePercent,
+            stock: itemToSave.stock,
+            createdAt: itemToSave.createdAt,
+            itemNumber: remoteNum,
+            itemCode: remoteCode,
+          );
+          await db.insert('items', itemToSave.toDb(),
+              conflictAlgorithm: ConflictAlgorithm.replace);
+        } else if (remoteNum != itemNum || remoteCode != itemCode) {
+          itemToSave = itemToSave.copyWith(
+              itemNumber: remoteNum, itemCode: remoteCode);
+          await db.update('items', itemToSave.toDb(),
+              where: 'id = ?', whereArgs: [itemToSave.id]);
         }
-      }).catchError((_) async {
+      } else {
         final sync = await SyncService.getInstance();
         await sync.queueMutation(collection: 'items', data: apiPayload);
-      });
+      }
     } catch (_) {
-      SyncService.getInstance().then((sync) => sync.queueMutation(collection: 'items', data: apiPayload));
+      final sync = await SyncService.getInstance();
+      await sync.queueMutation(collection: 'items', data: apiPayload);
     }
+
+    return itemToSave;
   }
 
   Future<void> updateItem(InventoryItemModel item) async {
@@ -413,35 +510,17 @@ class SalesRepository {
     await db.update('items', item.toDb(),
         where: 'id = ?', whereArgs: [item.id]);
 
-    final apiPayload = {
-      'id': item.id,
-      'name': item.name,
-      'sku': item.barcode,
-      'barcode': item.barcode,
-      'selling_price': item.sellingPrice,
-      'purchase_price': item.purchasePrice,
-      'tax_rate': item.taxRatePercent,
-      'current_stock': item.stock,
-      'unit': item.unit,
-      'category': item.category,
-      'hsn_sac': item.hsnSac,
-      'location': item.location,
-      'item_number': item.itemNumber,
-      'item_code': item.itemCode,
-    };
+    final apiPayload = _buildItemApiPayload(item);
 
     try {
-      ApiService.createItem(apiPayload).then((res) async {
-        if (res['success'] != true) {
-          final sync = await SyncService.getInstance();
-          await sync.queueMutation(collection: 'items', data: apiPayload);
-        }
-      }).catchError((_) async {
+      final res = await ApiService.createItem(apiPayload);
+      if (res['success'] != true) {
         final sync = await SyncService.getInstance();
         await sync.queueMutation(collection: 'items', data: apiPayload);
-      });
+      }
     } catch (_) {
-      SyncService.getInstance().then((sync) => sync.queueMutation(collection: 'items', data: apiPayload));
+      final sync = await SyncService.getInstance();
+      await sync.queueMutation(collection: 'items', data: apiPayload);
     }
   }
 

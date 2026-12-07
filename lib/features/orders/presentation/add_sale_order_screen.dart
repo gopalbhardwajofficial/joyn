@@ -15,6 +15,7 @@ import '../../Inventory/presentation/scan_code_screen.dart';
 import '../../business_profile/data/business_profile_repository.dart';
 import '../../../core/services/local_storage_service.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/utils/uuid_helper.dart';
 
 
 // ==================== Premium Helpers ====================
@@ -1230,7 +1231,7 @@ class _AddSaleOrderScreenState extends State<AddSaleOrderScreen> {
     final saleOrder = SaleOrderModel(
       id: _isEditing
           ? widget.existingOrder!.id
-          : DateTime.now().millisecondsSinceEpoch.toString(),
+          : generateUuidV4(),
       invoiceNo: _invoiceNo,
       date: _formattedDate,
       paymentMode: _paymentMode == PaymentMode.credit ? 'Credit' : 'Cash',

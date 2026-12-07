@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 7,
+      version: 8,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onDowngrade: onDatabaseDowngradeDelete,
@@ -133,6 +133,7 @@ class DatabaseHelper {
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         qty INTEGER DEFAULT 0,
+        sku TEXT DEFAULT '',
         barcode TEXT,
         unit TEXT DEFAULT 'Pcs',
         category TEXT,
@@ -327,6 +328,10 @@ class DatabaseHelper {
       await _tryAlter(db, "ALTER TABLE parties ADD COLUMN partyCode TEXT");
       await _tryAlter(db, "ALTER TABLE items ADD COLUMN itemNumber INTEGER");
       await _tryAlter(db, "ALTER TABLE items ADD COLUMN itemCode TEXT");
+    }
+
+    if (oldVersion < 8) {
+      await _tryAlter(db, "ALTER TABLE items ADD COLUMN sku TEXT DEFAULT ''");
     }
   }
 

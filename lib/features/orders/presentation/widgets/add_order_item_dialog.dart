@@ -427,7 +427,9 @@ class _AddOrderItemDialogState extends State<AddOrderItemDialog> {
   Future<void> _openAddNewItemScreen() async {
     _nameFocusNode.unfocus();
     final result = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(builder: (_) => const AddNewItemScreen()),
+      MaterialPageRoute(
+        builder: (_) => const AddNewItemScreen(returnItemMap: true),
+      ),
     );
     if (result == null || !mounted) return;
     final name = (result['name'] ?? '').toString().trim();
@@ -448,19 +450,6 @@ class _AddOrderItemDialogState extends State<AddOrderItemDialog> {
       stock: qty,
       barcode: barcode,
     );
-
-    final inventoryItem = InventoryItemModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      name: name,
-      category: category,
-      unit: unit.isNotEmpty ? unit : 'Pcs',
-      purchasePrice: buyingPrice,
-      sellingPrice: sellingPrice,
-      stock: qty,
-      barcode: barcode,
-      createdAt: DateTime.now(),
-    );
-    await _salesRepository.insertItem(inventoryItem);
 
     setState(() {
       final existingIndex = _savedItems

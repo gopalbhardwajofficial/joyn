@@ -213,16 +213,35 @@ class SyncService {
         if (i['isDeleted'] == true || i['isDeleted'] == 1) {
           batch.delete('items', where: 'id = ?', whereArgs: [id]);
         } else {
+          final name = (i['name'] ?? '').toString();
+          if (name.trim().isNotEmpty) {
+            // Remove any stale local row with same name & different ID to prevent duplicates
+            batch.delete(
+              'items',
+              where: 'LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ?',
+              whereArgs: [name, id],
+            );
+          }
           batch.insert('items', {
             'id': id,
-            'name': i['name'] ?? '',
+            'name': name,
             'qty': (i['stock'] as num?)?.toInt() ?? 0,
-            'barcode': i['barcode']?.toString() ?? i['sku']?.toString() ?? '',
+            'sku': i['sku']?.toString() ?? '',
+            'barcode': i['barcode']?.toString() ?? '',
+            'barcodeMode': i['barcodeMode']?.toString() ?? 'same',
             'unit': i['unit'] ?? 'Pcs',
             'category': i['category'] ?? 'General',
+            'hsnSac': i['hsnSac']?.toString() ?? '',
+            'location': i['location']?.toString() ?? '',
             'purchasePrice': (i['purchasePrice'] as num?)?.toDouble() ?? 0,
             'sellingPrice': (i['sellingPrice'] as num?)?.toDouble() ?? 0,
+            'salePriceTaxMode': i['salePriceTaxMode']?.toString() ?? 'withoutTax',
+            'purchasePriceTaxMode': i['purchasePriceTaxMode']?.toString() ?? 'withoutTax',
+            'taxRateLabel': i['taxRateLabel']?.toString() ?? 'None',
+            'taxRatePercent': (i['taxRatePercent'] as num?)?.toDouble() ?? 0,
             'stock': (i['stock'] as num?)?.toInt() ?? 0,
+            'itemNumber': (i['itemNumber'] as num?)?.toInt(),
+            'itemCode': i['itemCode']?.toString(),
             'createdAt': i['updatedAt']?.toString() ?? DateTime.now().toIso8601String(),
           }, conflictAlgorithm: ConflictAlgorithm.replace);
         }

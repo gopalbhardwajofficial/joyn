@@ -161,6 +161,7 @@ class InventoryItemModel {
   final String id;
   final String name;
   final int qty;
+  final String sku;
   final String barcode;
   final String unit;
   final String category;
@@ -187,6 +188,7 @@ class InventoryItemModel {
     required this.id,
     required this.name,
     this.qty = 0,
+    this.sku = '',
     this.barcode = '',
     this.unit = 'Pcs',
     this.category = '',
@@ -227,6 +229,7 @@ class InventoryItemModel {
   InventoryItemModel copyWith({
     String? name,
     int? qty,
+    String? sku,
     String? barcode,
     String? unit,
     String? category,
@@ -250,6 +253,7 @@ class InventoryItemModel {
       id: id,
       name: name ?? this.name,
       qty: qty ?? this.qty,
+      sku: sku ?? this.sku,
       barcode: barcode ?? this.barcode,
       unit: unit ?? this.unit,
       category: category ?? this.category,
@@ -277,6 +281,7 @@ class InventoryItemModel {
       'id': id,
       'name': name,
       'qty': qty,
+      'sku': sku,
       'barcode': barcode,
       'unit': unit,
       'category': category,
@@ -309,6 +314,7 @@ class InventoryItemModel {
       id: map['id'] as String,
       name: map['name'] as String? ?? '',
       qty: (map['qty'] as num?)?.toInt() ?? 0,
+      sku: map['sku'] as String? ?? '',
       barcode: map['barcode'] as String? ?? '',
       unit: map['unit'] as String? ?? 'Pcs',
       category: map['category'] as String? ?? '',

@@ -8,6 +8,7 @@ import 'package:joyn/features/Invoice/presentation/InvoicePreviewScreen.dart';
 import '../../business_profile/data/business_profile_repository.dart';
 import '../../../core/services/local_storage_service.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/utils/uuid_helper.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../models/sales_models.dart';
@@ -1223,7 +1224,7 @@ class _AddPurchaseOrderScreenState extends State<AddPurchaseOrderScreen> {
     final purchaseOrder = PurchaseOrderModel(
       id: _isEditing
           ? widget.existingOrder!.id
-          : DateTime.now().millisecondsSinceEpoch.toString(),
+          : generateUuidV4(),
       orderNo: _orderNo,
       date: _formatDate(_selectedDate),
       dueDate: _formatDate(_dueDate),
