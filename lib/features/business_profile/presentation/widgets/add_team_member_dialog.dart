@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/joyn_colors.dart';
 import '../../../../core/theme/joyn_typography.dart';
 import '../../../team_management/models/team_member_model.dart';
+import '../../../inventory/widgets/avatar.dart';
 import 'create_role_dialog.dart';
 import 'image_crop_dialog.dart';
 
@@ -88,31 +89,58 @@ class _P {
 class _PresetAvatar {
   final IconData? icon;
   final String? emoji;
+  final String? assetPath;
   final Color color;
   final Color? gradientEnd;
 
   const _PresetAvatar.icon(this.icon, this.color)
       : emoji = null,
+        assetPath = null,
         gradientEnd = null;
 
-  const _PresetAvatar.emoji(this.emoji, this.color, this.gradientEnd) : icon = null;
+  const _PresetAvatar.emoji(this.emoji, this.color, this.gradientEnd)
+      : icon = null,
+        assetPath = null;
+
+  const _PresetAvatar.asset(this.assetPath, this.color, this.gradientEnd)
+      : icon = null,
+        emoji = null;
 }
 
-const List<_PresetAvatar> kPresetAvatars = [
-  _PresetAvatar.emoji('👨‍💼', Color(0xFFFFD6E8), Color(0xFFF599C2)),
-  _PresetAvatar.emoji('👩‍💼', Color(0xFFFFD6E8), Color(0xFFF599C2)),
-  _PresetAvatar.emoji('🎌', Color(0xFFFFD6E8), Color(0xFFF599C2)),
-  _PresetAvatar.emoji('💼', Color(0xFFFFD6E8), Color(0xFFF599C2)),
-  _PresetAvatar.emoji('🦸', Color(0xFFFFD6E8), Color(0xFFF599C2)),
-  _PresetAvatar.emoji('🧑‍💼', Color(0xFFFFD6E8), Color(0xFFF599C2)),
-  _PresetAvatar.emoji('🐯', Color(0xFFFFCB8E), Color(0xFFF57C3C)),
-  _PresetAvatar.emoji('🦉', Color(0xFFD9C2FF), Color(0xFF8E6FCE)),
-  _PresetAvatar.emoji('🐰', Color(0xFFFFD6E8), Color(0xFFF599C2)),
-];
+final List<_PresetAvatar> kPresetAvatars = kPartyAvatarOptions
+    .map(
+      (opt) => _PresetAvatar.asset(
+        opt.assetPath,
+        opt.gradient.first,
+        opt.gradient.last,
+      ),
+    )
+    .toList();
 
 const String kAvatarPrefix = 'avatar://';
 
 Widget buildPresetAvatarWidget(dynamic preset, {required double iconSize, required double emojiSize}) {
+  if (preset.assetPath != null) {
+    final Color start = preset.color as Color;
+    final Color end = (preset.gradientEnd as Color?) ?? start;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [start, end],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      padding: const EdgeInsets.all(4),
+      alignment: Alignment.center,
+      child: Image.asset(
+        preset.assetPath as String,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+      ),
+    );
+  }
+
   if (preset.emoji != null) {
     final Color start = preset.color as Color;
     final Color end = (preset.gradientEnd as Color?) ?? start;
