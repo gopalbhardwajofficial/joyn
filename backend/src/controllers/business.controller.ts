@@ -387,8 +387,16 @@ export async function updateBusinessBrandingHandler(req: FastifyRequest, reply: 
         invoice_terms = COALESCE($17, invoice_terms),
         show_upi_qr = COALESCE($18, show_upi_qr),
         logo_url = COALESCE($19, logo_url),
-        signature_url = COALESCE($20, signature_url)
-      WHERE id = $21
+        signature_url = COALESCE($20, signature_url),
+        business_type = COALESCE($21, business_type),
+        business_category = COALESCE($22, business_category),
+        phone2 = COALESCE($23, phone2),
+        website = COALESCE($24, website),
+        country = COALESCE($25, country),
+        description = COALESCE($26, description),
+        books_start_date = COALESCE($27, books_start_date),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $28
       RETURNING *`,
       [
         body.businessName ?? null,
@@ -411,6 +419,13 @@ export async function updateBusinessBrandingHandler(req: FastifyRequest, reply: 
         body.showUpiQr !== undefined ? body.showUpiQr : null,
         body.logoUrl ?? null,
         body.signatureUrl ?? null,
+        body.businessType ?? null,
+        body.businessCategory ?? null,
+        body.phone2 ?? null,
+        body.website ?? null,
+        body.country ?? null,
+        body.description ?? null,
+        body.booksStartDate ?? null,
         bId
       ]
     );

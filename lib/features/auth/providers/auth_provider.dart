@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/models/user_business_model.dart';
 import '../../../core/services/api_service.dart';
@@ -658,18 +659,22 @@ class AuthNotifier extends StateNotifier<AuthState> {
     if (showBusinessTypeOnCard != null) await _storage?.setShowBusinessTypeOnCard(showBusinessTypeOnCard);
     if (showCategoryOnCard != null) await _storage?.setShowCategoryOnCard(showCategoryOnCard);
 
+    String? resolvedLogoUrl = logoUrl ?? state.logoUrl;
+    if (logoImagePath != null && logoImagePath.isNotEmpty) {
+      final encodedLogo = await _encodeFileToDataUri(logoImagePath);
+      if (encodedLogo != null) {
+        resolvedLogoUrl = encodedLogo;
+        await ApiService.uploadBusinessLogo(logoData: encodedLogo);
+      }
+    }
+
     String? resolvedSignatureUrl = signatureUrl ?? state.signatureUrl;
     if (signatureImagePath != null && signatureImagePath.isNotEmpty) {
-      try {
-        final sigFile = File(signatureImagePath);
-        if (sigFile.existsSync()) {
-          final bytes = await sigFile.readAsBytes();
-          final b64Sig = 'data:image/png;base64,${base64Encode(bytes)}';
-          resolvedSignatureUrl = b64Sig;
-          ApiService.uploadBusinessSignature(signatureData: b64Sig)
-              .catchError((_) => <String, dynamic>{'success': false});
-        }
-      } catch (_) {}
+      final encodedSig = await _encodeFileToDataUri(signatureImagePath);
+      if (encodedSig != null) {
+        resolvedSignatureUrl = encodedSig;
+        await ApiService.uploadBusinessSignature(signatureData: encodedSig);
+      }
     }
 
     final profile = BusinessProfileModel(
@@ -704,7 +709,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       invoiceColorHex: invoiceColorHex ?? state.invoiceColorHex,
       invoiceTerms: invoiceTerms ?? state.invoiceTerms,
       showUpiQr: showUpiQr ?? state.showUpiQr,
-      logoUrl: logoUrl ?? state.logoUrl,
+      logoUrl: resolvedLogoUrl,
       signatureUrl: resolvedSignatureUrl,
     );
 
@@ -734,26 +739,40 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
     } catch (_) {}
 
-    ApiService.updateBusinessBranding(brandingData: {
-      'businessName': businessName,
-      'ownerName': ownerName,
-      'gstNumber': gstNumber,
-      'phone1': phone1,
-      'email': email,
-      'address': address,
-      'state': stateName,
-      'bankName': bankName ?? state.bankName,
-      'accountNumber': accountNumber ?? state.accountNumber,
-      'ifscCode': ifscCode ?? state.ifscCode,
-      'branchName': branchName ?? state.branchName,
-      'upiId': upiId ?? state.upiId,
-      'invoiceTheme': invoiceTheme ?? state.invoiceTheme,
-      'invoiceColorHex': invoiceColorHex ?? state.invoiceColorHex,
-      'invoiceTerms': invoiceTerms ?? state.invoiceTerms,
-      'showUpiQr': showUpiQr ?? state.showUpiQr,
-      if (resolvedSignatureUrl != null && resolvedSignatureUrl.isNotEmpty)
-        'signatureUrl': resolvedSignatureUrl,
-    }).catchError((_) => <String, dynamic>{'success': false});
+    await ApiService.updateBusinessBranding(
+      businessId: syncedBiz?.id ?? activeBizId,
+      brandingData: {
+        'businessName': businessName,
+        'ownerName': ownerName,
+        'gstNumber': gstNumber,
+        'businessType': businessType,
+        'businessCategory': businessCategory,
+        'phone1': phone1,
+        'phone2': phone2,
+        'email': email,
+        'website': website,
+        'address': address,
+        'city': city,
+        'state': stateName,
+        'pincode': pincode,
+        'country': country,
+        'description': description,
+        'booksStartDate': booksStartDate,
+        'bankName': bankName ?? state.bankName,
+        'accountNumber': accountNumber ?? state.accountNumber,
+        'ifscCode': ifscCode ?? state.ifscCode,
+        'branchName': branchName ?? state.branchName,
+        'upiId': upiId ?? state.upiId,
+        'invoiceTheme': invoiceTheme ?? state.invoiceTheme,
+        'invoiceColorHex': invoiceColorHex ?? state.invoiceColorHex,
+        'invoiceTerms': invoiceTerms ?? state.invoiceTerms,
+        'showUpiQr': showUpiQr ?? state.showUpiQr,
+        if (resolvedLogoUrl != null && resolvedLogoUrl.isNotEmpty)
+          'logoUrl': resolvedLogoUrl,
+        if (resolvedSignatureUrl != null && resolvedSignatureUrl.isNotEmpty)
+          'signatureUrl': resolvedSignatureUrl,
+      },
+    );
 
     List<UserBusinessModel> updatedUserBusinesses = List.from(state.userBusinesses);
     if (syncedBiz != null) {
@@ -810,8 +829,243 @@ class AuthNotifier extends StateNotifier<AuthState> {
       invoiceColorHex: invoiceColorHex ?? state.invoiceColorHex,
       invoiceTerms: invoiceTerms ?? state.invoiceTerms,
       showUpiQr: showUpiQr ?? state.showUpiQr,
-      logoUrl: logoUrl ?? state.logoUrl,
+      logoUrl: resolvedLogoUrl,
       signatureUrl: resolvedSignatureUrl,
+    );
+  }
+
+  Future<String?> _encodeFileToDataUri(String? filePath) async {
+    if (filePath == null || filePath.isEmpty) return null;
+    try {
+      final file = File(filePath);
+      if (!file.existsSync()) return null;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) return null;
+      final lower = filePath.toLowerCase();
+      final mime = (lower.endsWith('.jpg') || lower.endsWith('.jpeg'))
+          ? 'image/jpeg'
+          : 'image/png';
+      return 'data:$mime;base64,${base64Encode(bytes)}';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _materializeDataUriToFile(String? dataUri, String fileName) async {
+    if (dataUri == null || !dataUri.startsWith('data:image')) return null;
+    try {
+      final commaIndex = dataUri.indexOf(',');
+      if (commaIndex < 0) return null;
+      final base64Part = dataUri.substring(commaIndex + 1);
+      final bytes = base64Decode(base64Part);
+      if (bytes.isEmpty) return null;
+      final dir = await getApplicationDocumentsDirectory();
+      final outFile = File('${dir.path}/$fileName');
+      await outFile.writeAsBytes(bytes, flush: true);
+      return outFile.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> uploadSignatureToBackend(String filePath) async {
+    await _storage?.setSignatureImagePath(filePath);
+    await _storage?.setHasSignature(true);
+
+    final encoded = await _encodeFileToDataUri(filePath);
+    state = state.copyWith(
+      signatureImagePath: filePath,
+      hasSignature: true,
+      signatureUrl: encoded ?? state.signatureUrl,
+    );
+
+    if (encoded == null) return false;
+    final res = await ApiService.uploadBusinessSignature(signatureData: encoded);
+    return res['success'] == true;
+  }
+
+  Future<bool> uploadLogoToBackend(String filePath) async {
+    await _storage?.setLogoImagePath(filePath);
+    await _storage?.setHasLogo(true);
+
+    final encoded = await _encodeFileToDataUri(filePath);
+    state = state.copyWith(
+      logoImagePath: filePath,
+      hasLogo: true,
+      logoUrl: encoded ?? state.logoUrl,
+    );
+
+    if (encoded == null) return false;
+    final res = await ApiService.uploadBusinessLogo(logoData: encoded);
+    return res['success'] == true;
+  }
+
+  Future<void> syncBusinessProfileFromBackend([String? businessId]) async {
+    final targetBizId = businessId ??
+        state.activeBusiness?.id ??
+        await ApiService.getActiveBusinessId();
+    if (targetBizId == null || targetBizId.isEmpty) return;
+
+    final res = await ApiService.getBusinessProfile(businessId: targetBizId);
+    if (res['success'] != true || res['business'] is! Map) return;
+
+    final b = Map<String, dynamic>.from(res['business'] as Map);
+    final bName = (b['businessName'] ?? '').toString();
+    final oName = (b['ownerName'] ?? '').toString();
+    final gst = (b['gstNumber'] ?? '').toString();
+    final bType = (b['businessType'] ?? '').toString().isNotEmpty
+        ? b['businessType'].toString()
+        : state.businessType;
+    final bCat = (b['businessCategory'] ?? '').toString().isNotEmpty
+        ? b['businessCategory'].toString()
+        : state.businessCategory;
+    final phone1 = (b['phone1'] ?? '').toString();
+    final phone2 = (b['phone2'] ?? '').toString();
+    final email = (b['email'] ?? '').toString();
+    final website = (b['website'] ?? '').toString();
+    final address = (b['address'] ?? '').toString();
+    final city = (b['city'] ?? '').toString();
+    final stateName = (b['state'] ?? '').toString().isNotEmpty
+        ? b['state'].toString()
+        : state.state;
+    final pincode = (b['pincode'] ?? '').toString();
+    final country = (b['country'] ?? '').toString().isNotEmpty
+        ? b['country'].toString()
+        : state.country;
+    final description = (b['description'] ?? '').toString();
+    final booksStartDate = (b['booksStartDate'] ?? '').toString();
+    final bankName = (b['bankName'] ?? '').toString();
+    final accountNumber = (b['accountNumber'] ?? '').toString();
+    final ifscCode = (b['ifscCode'] ?? '').toString();
+    final branchName = (b['branchName'] ?? '').toString();
+    final upiId = (b['upiId'] ?? '').toString();
+    final invoiceTheme = (b['invoiceTheme'] ?? '').toString().isNotEmpty
+        ? b['invoiceTheme'].toString()
+        : 'classic_blue';
+    final invoiceColorHex = (b['invoiceColorHex'] ?? '').toString().isNotEmpty
+        ? b['invoiceColorHex'].toString()
+        : '#4338CA';
+    final invoiceTerms = (b['invoiceTerms'] ?? '').toString();
+    final showUpiQr = b['showUpiQr'] == true || b['showUpiQr'] == 1;
+    final remoteLogoUrl = b['logoUrl']?.toString();
+    final remoteSigUrl = b['signatureUrl']?.toString();
+
+    String? localLogoPath = state.logoImagePath;
+    if ((localLogoPath == null || !File(localLogoPath).existsSync()) &&
+        remoteLogoUrl != null &&
+        remoteLogoUrl.isNotEmpty) {
+      localLogoPath = await _materializeDataUriToFile(
+        remoteLogoUrl,
+        'business_logo_$targetBizId.png',
+      );
+    }
+
+    String? localSigPath = state.signatureImagePath;
+    if ((localSigPath == null || !File(localSigPath).existsSync()) &&
+        remoteSigUrl != null &&
+        remoteSigUrl.isNotEmpty) {
+      localSigPath = await _materializeDataUriToFile(
+        remoteSigUrl,
+        'business_signature_$targetBizId.png',
+      );
+    }
+
+    final hasLogo = (localLogoPath != null && File(localLogoPath).existsSync()) ||
+        (remoteLogoUrl != null && remoteLogoUrl.isNotEmpty);
+    final hasSig = (localSigPath != null && File(localSigPath).existsSync()) ||
+        (remoteSigUrl != null && remoteSigUrl.isNotEmpty);
+
+    if (bName.isNotEmpty) await _storage?.setBusinessName(bName);
+    await _storage?.setOwnerName(oName);
+    await _storage?.setGstNumber(gst);
+    await _storage?.setBusinessType(bType);
+    await _storage?.setBusinessCategory(bCat);
+    await _storage?.setPhone2(phone2);
+    if (email.isNotEmpty) await _storage?.setEmail(email);
+    await _storage?.setWebsite(website);
+    await _storage?.setAddress(address);
+    await _storage?.setCity(city);
+    await _storage?.setState(stateName);
+    await _storage?.setPincode(pincode);
+    await _storage?.setCountry(country);
+    await _storage?.setDescription(description);
+    if (booksStartDate.isNotEmpty) {
+      await _storage?.setBooksStartDate(booksStartDate);
+    }
+    await _storage?.setHasLogo(hasLogo);
+    await _storage?.setHasSignature(hasSig);
+    if (localLogoPath != null) await _storage?.setLogoImagePath(localLogoPath);
+    if (localSigPath != null) await _storage?.setSignatureImagePath(localSigPath);
+
+    final profile = BusinessProfileModel(
+      businessName: bName,
+      ownerName: oName,
+      gstNumber: gst,
+      businessType: bType,
+      businessCategory: bCat,
+      phone1: phone1,
+      phone2: phone2,
+      email: email,
+      website: website,
+      address: address,
+      city: city,
+      state: stateName,
+      pincode: pincode,
+      country: country,
+      description: description,
+      booksStartDate: booksStartDate,
+      logoPath: localLogoPath,
+      signaturePath: localSigPath,
+      showGstOnCard: state.showGstOnCard,
+      showBusinessTypeOnCard: state.showBusinessTypeOnCard,
+      showCategoryOnCard: state.showCategoryOnCard,
+      updatedAt: DateTime.now(),
+      bankName: bankName,
+      accountNumber: accountNumber,
+      ifscCode: ifscCode,
+      branchName: branchName,
+      upiId: upiId,
+      invoiceTheme: invoiceTheme,
+      invoiceColorHex: invoiceColorHex,
+      invoiceTerms: invoiceTerms,
+      showUpiQr: showUpiQr,
+      logoUrl: remoteLogoUrl,
+      signatureUrl: remoteSigUrl,
+    );
+    await _businessProfileRepository.saveBusinessProfile(profile);
+
+    state = state.copyWith(
+      businessName: bName.isNotEmpty ? bName : state.businessName,
+      ownerName: oName,
+      gstNumber: gst,
+      businessType: bType,
+      businessCategory: bCat,
+      phoneNumber: phone1.isNotEmpty ? phone1 : state.phoneNumber,
+      phone2: phone2,
+      email: email.isNotEmpty ? email : state.email,
+      website: website,
+      address: address,
+      city: city,
+      state: stateName,
+      pincode: pincode,
+      country: country,
+      description: description,
+      booksStartDate: booksStartDate,
+      hasLogo: hasLogo,
+      hasSignature: hasSig,
+      logoImagePath: localLogoPath ?? state.logoImagePath,
+      signatureImagePath: localSigPath ?? state.signatureImagePath,
+      bankName: bankName,
+      accountNumber: accountNumber,
+      ifscCode: ifscCode,
+      branchName: branchName,
+      upiId: upiId,
+      invoiceTheme: invoiceTheme,
+      invoiceColorHex: invoiceColorHex,
+      invoiceTerms: invoiceTerms,
+      showUpiQr: showUpiQr,
+      logoUrl: remoteLogoUrl ?? state.logoUrl,
+      signatureUrl: remoteSigUrl ?? state.signatureUrl,
     );
   }
 
@@ -860,13 +1114,38 @@ class AuthNotifier extends StateNotifier<AuthState> {
       isLoggedIn: true,
     );
     await _storage?.setLoggedIn(true);
+    await syncBusinessProfileFromBackend(target?.id);
   }
 
   Future<void> logout() async {
+    await ApiService.clearActiveBusinessId();
+    await _storage?.clearActiveBusinessData(state.businessName);
+    await DatabaseHelper().clearUserData();
     await _storage?.setLoggedIn(false);
     state = state.copyWith(
       isLoggedIn: false,
-      selectedCompany: null,
+      clearActiveBusiness: true,
+      businessName: '',
+      ownerName: '',
+      gstNumber: '',
+      phone2: '',
+      website: '',
+      address: '',
+      city: '',
+      pincode: '',
+      description: '',
+      hasLogo: false,
+      hasSignature: false,
+      logoImagePath: null,
+      signatureImagePath: null,
+      bankName: '',
+      accountNumber: '',
+      ifscCode: '',
+      branchName: '',
+      upiId: '',
+      invoiceTerms: '',
+      logoUrl: null,
+      signatureUrl: null,
     );
   }
 

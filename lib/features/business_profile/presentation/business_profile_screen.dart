@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -401,7 +402,9 @@ class _BusinessProfileScreenState
           : (state.selectedCompany ?? ''),
     );
 
-    _ownerNameController = TextEditingController(text: state.userName);
+    _ownerNameController = TextEditingController(
+      text: state.ownerName.isNotEmpty ? state.ownerName : state.userName,
+    );
     _gstController = TextEditingController(text: state.gstNumber);
     _lastLookedUpGst = state.gstNumber.trim().toUpperCase();
     _gstController.addListener(_onGstChanged);
@@ -452,6 +455,49 @@ class _BusinessProfileScreenState
     _showUpiQr = state.showUpiQr;
 
     _loadTeamData();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshProfileFromBackend());
+  }
+
+  Future<void> _refreshProfileFromBackend() async {
+    await ref.read(authProvider.notifier).syncBusinessProfileFromBackend();
+    if (!mounted) return;
+    final s = ref.read(authProvider);
+    setState(() {
+      if (s.businessName.isNotEmpty) _businessNameController.text = s.businessName;
+      if (s.ownerName.isNotEmpty) _ownerNameController.text = s.ownerName;
+      if (s.gstNumber.isNotEmpty) {
+        _gstController.text = s.gstNumber;
+        _lastLookedUpGst = s.gstNumber.trim().toUpperCase();
+      }
+      if (s.businessType.isNotEmpty) _selectedBusinessType = s.businessType;
+      if (s.businessCategory.isNotEmpty && _categories.contains(s.businessCategory)) {
+        _selectedCategory = s.businessCategory;
+      }
+      if (s.phoneNumber.isNotEmpty) _phone1Controller.text = s.phoneNumber;
+      _phone2Controller.text = s.phone2;
+      if (s.email.isNotEmpty) _emailController.text = s.email;
+      _websiteController.text = s.website;
+      _addressController.text = s.address;
+      _cityController.text = s.city;
+      if (s.state.isNotEmpty && _indianStatesAndUTs.contains(s.state)) {
+        _selectedState = s.state;
+      }
+      _pincodeController.text = s.pincode;
+      if (s.country.isNotEmpty) _selectedCountry = s.country;
+      _descriptionController.text = s.description;
+      if (s.booksStartDate.isNotEmpty) _booksStartDate = s.booksStartDate;
+      _logoImagePath = s.logoImagePath;
+      _signatureImagePath = s.signatureImagePath;
+      _bankNameController.text = s.bankName;
+      _accountNumberController.text = s.accountNumber;
+      _ifscCodeController.text = s.ifscCode;
+      _branchNameController.text = s.branchName;
+      _upiIdController.text = s.upiId;
+      if (s.invoiceTerms.isNotEmpty) _invoiceTermsController.text = s.invoiceTerms;
+      if (s.invoiceTheme.isNotEmpty) _selectedInvoiceTheme = s.invoiceTheme;
+      if (s.invoiceColorHex.isNotEmpty) _selectedInvoiceColor = s.invoiceColorHex;
+      _showUpiQr = s.showUpiQr;
+    });
   }
 
   void _onGstChanged() {
@@ -741,7 +787,7 @@ class _BusinessProfileScreenState
 
       if (croppedPath != null && mounted) {
         setState(() => _logoImagePath = croppedPath);
-        ref.read(authProvider.notifier).toggleLogo(true);
+        await ref.read(authProvider.notifier).uploadLogoToBackend(croppedPath);
       }
     } catch (e) {
       if (!mounted) return;
@@ -780,7 +826,7 @@ class _BusinessProfileScreenState
 
         if (croppedPath != null) {
           setState(() => _signatureImagePath = croppedPath);
-          ref.read(authProvider.notifier).toggleSignature(true);
+          await ref.read(authProvider.notifier).uploadSignatureToBackend(croppedPath);
         }
       }
     } catch (_) {}
@@ -832,8 +878,10 @@ class _BusinessProfileScreenState
     if (result != null) {
       if (result is String) {
         setState(() => _signatureImagePath = result);
+        await ref.read(authProvider.notifier).uploadSignatureToBackend(result);
+      } else {
+        ref.read(authProvider.notifier).toggleSignature(true);
       }
-      ref.read(authProvider.notifier).toggleSignature(true);
     }
   }
 
@@ -1839,6 +1887,42 @@ class _BusinessProfileScreenState
     );
   }
 
+  Widget _buildSignaturePreviewWidget(AuthState authState) {
+    if (_signatureImagePath != null && File(_signatureImagePath!).existsSync()) {
+      return Image.file(File(_signatureImagePath!), fit: BoxFit.contain);
+    }
+    final sigUrl = authState.signatureUrl;
+    if (sigUrl != null && sigUrl.isNotEmpty) {
+      if (sigUrl.startsWith('data:image')) {
+        final commaIdx = sigUrl.indexOf(',');
+        if (commaIdx != -1) {
+          try {
+            final bytes = base64Decode(sigUrl.substring(commaIdx + 1));
+            return Image.memory(bytes, fit: BoxFit.contain);
+          } catch (_) {}
+        }
+      } else if (sigUrl.startsWith('http')) {
+        return Image.network(sigUrl, fit: BoxFit.contain);
+      }
+    }
+    if (authState.hasSignature) {
+      return Text(
+        'Signature Saved',
+        style: JoynTypography.bodyLarge.copyWith(
+          color: JoynColors.primary,
+          fontWeight: FontWeight.w700,
+        ),
+      );
+    }
+    return Text(
+      'No Signature Added',
+      style: JoynTypography.caption.copyWith(
+        color: JoynColors.secondaryText,
+        fontSize: 14,
+      ),
+    );
+  }
+
   Widget _buildSignatureCard(AuthState authState) {
     return _buildFormCard(
       children: [
@@ -1852,23 +1936,7 @@ class _BusinessProfileScreenState
             boxShadow: _Premium.fieldShadow,
           ),
           child: Center(
-            child: _signatureImagePath != null
-                ? Image.file(File(_signatureImagePath!), fit: BoxFit.contain)
-                : (authState.hasSignature
-                ? Text(
-              'Signature Saved',
-              style: JoynTypography.bodyLarge.copyWith(
-                color: JoynColors.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            )
-                : Text(
-              'No Signature Added',
-              style: JoynTypography.caption.copyWith(
-                color: JoynColors.secondaryText,
-                fontSize: 14,
-              ),
-            )),
+            child: _buildSignaturePreviewWidget(authState),
           ),
         ),
         const SizedBox(height: 14),
