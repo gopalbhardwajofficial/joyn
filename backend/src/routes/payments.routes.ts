@@ -1,7 +1,8 @@
 import { FastifyInstance } from 'fastify';
 import {
   getPaymentsHandler,
-  createPaymentHandler
+  createPaymentHandler,
+  deletePaymentHandler
 } from '../controllers/payments.controller.js';
 import { verifyBusinessAccess } from '../middleware/rbac.middleware.js';
 
@@ -32,4 +33,14 @@ export async function paymentsRoutes(fastify: FastifyInstance) {
       if (!access) return reply;
     }
   }, createPaymentHandler);
+
+  fastify.delete('/:id', {
+    preHandler: async (req, reply) => {
+      const access = await verifyBusinessAccess(req, reply);
+      if (!access) return reply;
+      if (!access.isOwner && !access.permissions.accessSales && !access.permissions.accessPurchase) {
+        return reply.status(403).send({ success: false, message: 'Permission denied. You do not have access to payments.' });
+      }
+    }
+  }, deletePaymentHandler);
 }

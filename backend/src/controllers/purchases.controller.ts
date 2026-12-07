@@ -235,3 +235,63 @@ export async function createPurchaseOrderHandler(req: FastifyRequest, reply: Fas
     return reply.status(500).send({ success: false, message: error?.message || 'Failed to create purchase order.' });
   }
 }
+
+export async function deletePurchaseOrderHandler(req: FastifyRequest, reply: FastifyReply) {
+  const pool = getDbPool();
+  const client = await pool.connect();
+
+  try {
+    const access = (req as any).businessAccess;
+    const activeBusinessId = access?.businessId || (req.headers['x-business-id'] as string);
+    const { id } = req.params as { id: string };
+    const targetId = toDeterministicUuid(id);
+
+    if (!activeBusinessId) {
+      client.release();
+      return reply.status(400).send({ success: false, message: 'Business ID is required.' });
+    }
+
+    await client.query('BEGIN');
+    const existingRes = await client.query(
+      `SELECT items_json FROM purchase_orders WHERE id = $1 AND business_id = $2 LIMIT 1`,
+      [targetId, activeBusinessId]
+    );
+
+    if (existingRes.rows.length > 0) {
+      const rawItems = existingRes.rows[0].items_json;
+      const items: any[] = typeof rawItems === 'string' ? JSON.parse(rawItems) : (rawItems || []);
+      for (const item of items) {
+        const qty = parseInt(item.qty || item.quantity || 0, 10);
+        if (qty <= 0) continue;
+        if (item.itemId) {
+          await client.query(
+            `UPDATE items SET stock = GREATEST(0, stock - $1), updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND business_id = $3`,
+            [qty, toDeterministicUuid(item.itemId), activeBusinessId]
+          );
+        } else if (item.name || item.itemName) {
+          await client.query(
+            `UPDATE items SET stock = GREATEST(0, stock - $1), updated_at = CURRENT_TIMESTAMP WHERE LOWER(TRIM(name)) = LOWER(TRIM($2)) AND business_id = $3`,
+            [qty, String(item.name || item.itemName), activeBusinessId]
+          );
+        }
+      }
+      await client.query(
+        `DELETE FROM purchase_orders WHERE id = $1 AND business_id = $2`,
+        [targetId, activeBusinessId]
+      );
+      await client.query(
+        `DELETE FROM payments WHERE id = $1 AND business_id = $2`,
+        [toDeterministicUuid(`${id}_pay`), activeBusinessId]
+      );
+    }
+
+    await client.query('COMMIT');
+    client.release();
+    return reply.send({ success: true, message: 'Purchase order deleted successfully' });
+  } catch (error: any) {
+    await client.query('ROLLBACK');
+    client.release();
+    console.error('Delete Purchase Order Error:', error);
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to delete purchase order.' });
+  }
+}

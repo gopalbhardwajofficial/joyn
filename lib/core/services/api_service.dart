@@ -285,6 +285,18 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> deleteItem(String itemId) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http
+          .delete(Uri.parse('$baseUrl/items/$itemId'), headers: headers)
+          .timeout(const Duration(seconds: 10));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to delete item from cloud backend.'};
+    }
+  }
+
   /// Phase 2: Fetch Parties CRM List from Backend
   static Future<Map<String, dynamic>> fetchParties([String? businessId, String? partyType]) async {
     try {
@@ -322,6 +334,18 @@ class ApiService {
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': 'Failed to save party to cloud backend.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> deleteParty(String partyId) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http
+          .delete(Uri.parse('$baseUrl/parties/$partyId'), headers: headers)
+          .timeout(const Duration(seconds: 10));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to delete party from cloud backend.'};
     }
   }
 
@@ -434,6 +458,42 @@ class ApiService {
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': 'Failed to sync payment to cloud backend.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> deleteSaleOrder(String orderId, [String? businessId]) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final response = await http
+          .delete(Uri.parse('$baseUrl/sales/orders/$orderId'), headers: headers)
+          .timeout(const Duration(seconds: 10));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to delete sale order from cloud backend.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> deletePurchaseOrder(String orderId, [String? businessId]) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final response = await http
+          .delete(Uri.parse('$baseUrl/purchases/orders/$orderId'), headers: headers)
+          .timeout(const Duration(seconds: 10));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to delete purchase order from cloud backend.'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> deletePayment(String paymentId, [String? businessId]) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final response = await http
+          .delete(Uri.parse('$baseUrl/payments/$paymentId'), headers: headers)
+          .timeout(const Duration(seconds: 10));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to delete payment from cloud backend.'};
     }
   }
 

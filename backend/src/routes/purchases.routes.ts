@@ -2,7 +2,8 @@ import { FastifyInstance } from 'fastify';
 import {
   getPurchaseOrdersHandler,
   getPurchaseOrderByIdHandler,
-  createPurchaseOrderHandler
+  createPurchaseOrderHandler,
+  deletePurchaseOrderHandler
 } from '../controllers/purchases.controller.js';
 import { verifyBusinessAccess } from '../middleware/rbac.middleware.js';
 
@@ -23,4 +24,5 @@ export async function purchasesRoutes(fastify: FastifyInstance) {
   fastify.get('/orders', getPurchaseOrdersHandler);
   fastify.get('/orders/:id', getPurchaseOrderByIdHandler);
   fastify.post('/orders', createPurchaseOrderHandler);
+  fastify.delete('/orders/:id', deletePurchaseOrderHandler);
 }

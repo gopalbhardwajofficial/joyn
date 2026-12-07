@@ -1,5 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { getDbPool } from '../db/connection.js';
+import { toDeterministicUuid } from '../utils/common.utils.js';
 
 export async function getPaymentsHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
@@ -192,5 +193,29 @@ function toValidUuidOrNull(val: any): string | null {
     client.release();
     console.error('Create Payment Error:', error);
     return reply.status(500).send({ success: false, message: error?.message || 'Failed to record payment.' });
+  }
+}
+
+export async function deletePaymentHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const access = (req as any).businessAccess;
+    const activeBusinessId = access?.businessId || (req.headers['x-business-id'] as string);
+    const { id } = req.params as { id: string };
+    const targetId = toDeterministicUuid(id);
+    const pool = getDbPool();
+
+    if (!activeBusinessId) {
+      return reply.status(400).send({ success: false, message: 'Business ID is required.' });
+    }
+
+    await pool.query(
+      `DELETE FROM payments WHERE id = $1 AND business_id = $2`,
+      [targetId, activeBusinessId]
+    );
+
+    return reply.send({ success: true, message: 'Payment deleted successfully' });
+  } catch (error: any) {
+    console.error('Delete Payment Error:', error);
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to delete payment.' });
   }
 }

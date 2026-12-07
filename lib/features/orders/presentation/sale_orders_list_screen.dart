@@ -151,7 +151,7 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
 
       // Background cloud sync
       _salesRepository.syncSaleOrdersFromCloud().then((cloudOrders) {
-        if (mounted && cloudOrders.isNotEmpty) {
+        if (mounted) {
           setState(() {
             _orders = cloudOrders;
             _applyFilters();

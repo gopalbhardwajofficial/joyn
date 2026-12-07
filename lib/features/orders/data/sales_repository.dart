@@ -344,6 +344,16 @@ class SalesRepository {
   Future<void> deleteParty(String id) async {
     final db = await _readyDb();
     await db.delete('parties', where: 'id = ?', whereArgs: [id]);
+    try {
+      final res = await ApiService.deleteParty(id);
+      if (res['success'] != true) {
+        final sync = await SyncService.getInstance();
+        await sync.queueMutation(collection: 'parties', data: {'id': id, 'isDeleted': 1});
+      }
+    } catch (_) {
+      final sync = await SyncService.getInstance();
+      await sync.queueMutation(collection: 'parties', data: {'id': id, 'isDeleted': 1});
+    }
   }
 
   Future<Map<String, Map<String, dynamic>>> getAllPartyBalances() async {
@@ -527,6 +537,16 @@ class SalesRepository {
   Future<void> deleteItem(String id) async {
     final db = await _readyDb();
     await db.delete('items', where: 'id = ?', whereArgs: [id]);
+    try {
+      final res = await ApiService.deleteItem(id);
+      if (res['success'] != true) {
+        final sync = await SyncService.getInstance();
+        await sync.queueMutation(collection: 'items', data: {'id': id, 'isDeleted': 1});
+      }
+    } catch (_) {
+      final sync = await SyncService.getInstance();
+      await sync.queueMutation(collection: 'items', data: {'id': id, 'isDeleted': 1});
+    }
   }
 
   Future<void> deleteAllItems() async {
@@ -677,6 +697,16 @@ class SalesRepository {
       await _reverseInventoryForSale(oldOrder.items);
     }
     await db.delete('sales_orders', where: 'id = ?', whereArgs: [id]);
+    try {
+      final res = await ApiService.deleteSaleOrder(id);
+      if (res['success'] != true) {
+        final sync = await SyncService.getInstance();
+        await sync.queueMutation(collection: 'salesOrders', data: {'id': id, 'isDeleted': 1});
+      }
+    } catch (_) {
+      final sync = await SyncService.getInstance();
+      await sync.queueMutation(collection: 'salesOrders', data: {'id': id, 'isDeleted': 1});
+    }
   }
 
   Future<void> _updateInventoryForSale(List<Map<String, dynamic>> items) async {
@@ -793,6 +823,16 @@ class SalesRepository {
   Future<void> deletePayment(String id) async {
     final db = await _readyDb();
     await db.delete('payments', where: 'id = ?', whereArgs: [id]);
+    try {
+      final res = await ApiService.deletePayment(id);
+      if (res['success'] != true) {
+        final sync = await SyncService.getInstance();
+        await sync.queueMutation(collection: 'payments', data: {'id': id, 'isDeleted': 1});
+      }
+    } catch (_) {
+      final sync = await SyncService.getInstance();
+      await sync.queueMutation(collection: 'payments', data: {'id': id, 'isDeleted': 1});
+    }
   }
 
   Future<Map<String, dynamic>> getPartyBalance(String partyId) async {
@@ -1026,6 +1066,16 @@ class SalesRepository {
     try {
       await db.delete('payments', where: 'id = ?', whereArgs: ['${id}_pay']);
     } catch (_) {}
+    try {
+      final res = await ApiService.deletePurchaseOrder(id);
+      if (res['success'] != true) {
+        final sync = await SyncService.getInstance();
+        await sync.queueMutation(collection: 'purchaseOrders', data: {'id': id, 'isDeleted': 1});
+      }
+    } catch (_) {
+      final sync = await SyncService.getInstance();
+      await sync.queueMutation(collection: 'purchaseOrders', data: {'id': id, 'isDeleted': 1});
+    }
   }
 
   Future<void> _updateInventoryForPurchase(

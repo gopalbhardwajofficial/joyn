@@ -2,7 +2,8 @@ import { FastifyInstance } from 'fastify';
 import {
   getSalesOrdersHandler,
   getSaleOrderByIdHandler,
-  createSaleOrderHandler
+  createSaleOrderHandler,
+  deleteSaleOrderHandler
 } from '../controllers/sales.controller.js';
 import {
   getSalesInvoicePdfHandler,
@@ -29,4 +30,5 @@ export async function salesRoutes(fastify: FastifyInstance) {
   fastify.get('/orders/:id/pdf', getSalesInvoicePdfHandler);
   fastify.get('/orders/:id/whatsapp-share', getWhatsAppShareLinkHandler);
   fastify.post('/orders', createSaleOrderHandler);
+  fastify.delete('/orders/:id', deleteSaleOrderHandler);
 }
