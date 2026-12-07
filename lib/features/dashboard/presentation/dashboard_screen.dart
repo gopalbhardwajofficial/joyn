@@ -970,6 +970,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
+  Future<void> _openFlashLabelPro() async {
+    const channel = MethodChannel('com.joynonline.app/launcher');
+    const pkg = 'com.flashlabel.flashlabelpro';
+    const storeUrl =
+        'https://play.google.com/store/apps/details?id=com.flashlabel.flashlabelpro';
+    try {
+      await channel.invokeMethod('openAppOrStore', {
+        'packageName': pkg,
+        'playStoreUrl': storeUrl,
+      });
+    } catch (_) {
+      if (mounted) {
+        _showSnack('Unable to open FlashLabel Pro.', isError: true);
+      }
+    }
+  }
+
   Widget _buildBarcodeCard({bool isEnabled = true, String userRole = 'Staff'}) {
     return GestureDetector(
       onTap: () {
@@ -978,10 +995,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           _showSnack('Access Restricted: Role ($userRole) does not have permission for Barcodes/Inventory.', isError: true);
           return;
         }
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const NewLabelScreen()),
-        );
+        // Commented out internal label size & editor screens; redirecting to FlashLabel Pro app / Play Store
+        // Navigator.push(
+        //   context,
+        //   MaterialPageRoute(builder: (_) => const NewLabelScreen()),
+        // );
+        _openFlashLabelPro();
       },
       child: Container(
         width: double.infinity,

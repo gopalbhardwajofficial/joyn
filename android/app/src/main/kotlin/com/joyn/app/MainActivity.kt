@@ -27,6 +27,38 @@ class MainActivity : FlutterActivity() {
                     } catch (e: Exception) {
                         result.error("LAUNCH_FAILED", e.message, null)
                     }
+                } else if (call.method == "openAppOrStore") {
+                    val packageName = call.argument<String>("packageName") ?: ""
+                    val playStoreUrl = call.argument<String>("playStoreUrl") ?: ""
+                    if (packageName.isBlank()) {
+                        result.error("INVALID_PACKAGE", "Package name cannot be empty", null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+                        if (launchIntent != null) {
+                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(launchIntent)
+                            result.success(true)
+                        } else {
+                            try {
+                                val marketIntent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("market://details?id=$packageName")
+                                )
+                                marketIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(marketIntent)
+                                result.success(true)
+                            } catch (_: Exception) {
+                                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(playStoreUrl))
+                                webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(webIntent)
+                                result.success(true)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        result.error("OPEN_APP_FAILED", e.message, null)
+                    }
                 } else {
                     result.notImplemented()
                 }
