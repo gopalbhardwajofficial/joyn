@@ -38,6 +38,21 @@ import { testDbConnection } from './db/connection.js';
 
 const fastify = Fastify({ logger: true });
 
+// Allow empty body when Content-Type is application/json (e.g. DELETE requests without payload)
+fastify.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+  const raw = typeof body === 'string' ? body.trim() : '';
+  if (!raw) {
+    done(null, {});
+    return;
+  }
+  try {
+    done(null, JSON.parse(raw));
+  } catch (err: any) {
+    err.statusCode = 400;
+    done(err, undefined);
+  }
+});
+
 async function startServer() {
   try {
     // 1. Register CORS & JWT Plugins

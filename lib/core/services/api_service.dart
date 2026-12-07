@@ -38,18 +38,21 @@ class ApiService {
     await prefs.remove('active_business_id');
   }
 
-  static Future<Map<String, String>> _getHeaders([String? businessId]) async {
+  static Future<Map<String, String>> _getHeaders([String? businessId, bool includeContentType = true]) async {
     final token = await getToken();
     String? bId = businessId;
     if (bId == null || bId.isEmpty) {
       bId = await getActiveBusinessId();
     }
     return {
-      'Content-Type': 'application/json',
+      if (includeContentType) 'Content-Type': 'application/json',
       if (token != null) 'Authorization': 'Bearer $token',
       if (bId != null && bId.isNotEmpty) 'x-business-id': bId,
     };
   }
+
+  static Future<Map<String, String>> _getDeleteHeaders([String? businessId]) =>
+      _getHeaders(businessId, false);
 
   /// Phase 1: Send SMS OTP via 2Factor.in Gateway
   static Future<Map<String, dynamic>> sendOtp(String phoneNumber) async {
@@ -204,7 +207,7 @@ class ApiService {
   /// Phase 1: Delete Business Profile in Backend
   static Future<Map<String, dynamic>> deleteBusiness(String businessId) async {
     try {
-      final headers = await _getHeaders();
+      final headers = await _getDeleteHeaders(businessId);
       final response = await http
           .delete(
             Uri.parse('$baseUrl/business/$businessId'),
@@ -293,7 +296,7 @@ class ApiService {
 
   static Future<Map<String, dynamic>> deleteItem(String itemId) async {
     try {
-      final headers = await _getHeaders();
+      final headers = await _getDeleteHeaders();
       final response = await http
           .delete(Uri.parse('$baseUrl/items/$itemId'), headers: headers)
           .timeout(const Duration(seconds: 10));
@@ -345,7 +348,7 @@ class ApiService {
 
   static Future<Map<String, dynamic>> deleteParty(String partyId) async {
     try {
-      final headers = await _getHeaders();
+      final headers = await _getDeleteHeaders();
       final response = await http
           .delete(Uri.parse('$baseUrl/parties/$partyId'), headers: headers)
           .timeout(const Duration(seconds: 10));
@@ -469,7 +472,7 @@ class ApiService {
 
   static Future<Map<String, dynamic>> deleteSaleOrder(String orderId, [String? businessId]) async {
     try {
-      final headers = await _getHeaders(businessId);
+      final headers = await _getDeleteHeaders(businessId);
       final response = await http
           .delete(Uri.parse('$baseUrl/sales/orders/$orderId'), headers: headers)
           .timeout(const Duration(seconds: 10));
@@ -481,7 +484,7 @@ class ApiService {
 
   static Future<Map<String, dynamic>> deletePurchaseOrder(String orderId, [String? businessId]) async {
     try {
-      final headers = await _getHeaders(businessId);
+      final headers = await _getDeleteHeaders(businessId);
       final response = await http
           .delete(Uri.parse('$baseUrl/purchases/orders/$orderId'), headers: headers)
           .timeout(const Duration(seconds: 10));
@@ -493,7 +496,7 @@ class ApiService {
 
   static Future<Map<String, dynamic>> deletePayment(String paymentId, [String? businessId]) async {
     try {
-      final headers = await _getHeaders(businessId);
+      final headers = await _getDeleteHeaders(businessId);
       final response = await http
           .delete(Uri.parse('$baseUrl/payments/$paymentId'), headers: headers)
           .timeout(const Duration(seconds: 10));
@@ -619,7 +622,7 @@ class ApiService {
   /// Phase 5: Delete Role
   static Future<Map<String, dynamic>> deleteRole(String roleId, [String? businessId]) async {
     try {
-      final headers = await _getHeaders(businessId);
+      final headers = await _getDeleteHeaders(businessId);
       final response = await http
           .delete(
             Uri.parse('$baseUrl/roles/$roleId'),
@@ -707,7 +710,7 @@ class ApiService {
   /// Phase 5: Delete Team Member
   static Future<Map<String, dynamic>> deleteTeamMember(String memberId, [String? businessId]) async {
     try {
-      final headers = await _getHeaders(businessId);
+      final headers = await _getDeleteHeaders(businessId);
       final response = await http
           .delete(
             Uri.parse('$baseUrl/team-members/$memberId'),
@@ -1123,7 +1126,7 @@ class ApiService {
     String? businessId,
   }) async {
     try {
-      final headers = await _getHeaders(businessId);
+      final headers = await _getDeleteHeaders(businessId);
       final response = await http
           .delete(Uri.parse('$baseUrl/backup/$backupId'), headers: headers)
           .timeout(const Duration(seconds: 15));
@@ -1310,7 +1313,7 @@ class ApiService {
     String? businessId,
   }) async {
     try {
-      final headers = await _getHeaders(businessId);
+      final headers = await _getDeleteHeaders(businessId);
       final response = await http
           .delete(
             Uri.parse('$baseUrl/notifications/$notificationId'),
@@ -1640,7 +1643,7 @@ class ApiService {
     String? businessId,
   }) async {
     try {
-      final headers = await _getHeaders(businessId);
+      final headers = await _getDeleteHeaders(businessId);
       final response = await http
           .delete(
             Uri.parse('$baseUrl/expenses/$expenseId'),
