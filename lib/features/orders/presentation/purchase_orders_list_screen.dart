@@ -349,6 +349,12 @@ class _PurchaseOrdersListScreenState extends State<PurchaseOrdersListScreen>
 
     if (confirmed == true) {
       await _salesRepository.deletePurchaseOrder(order.id);
+      if (mounted) {
+        setState(() {
+          _orders.removeWhere((o) => o.id == order.id);
+          _applyFilters();
+        });
+      }
       _loadOrders();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

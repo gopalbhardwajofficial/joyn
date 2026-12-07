@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/services/api_service.dart';
@@ -10,6 +11,28 @@ class SalesRepository {
   final DatabaseHelper _dbHelper = DatabaseHelper();
 
   static bool _migrated = false;
+
+  Future<Set<String>> _getPendingDeletes(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList(key) ?? const <String>[]).toSet();
+  }
+
+  Future<void> _addPendingDelete(String key, String id) async {
+    if (id.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    final current = (prefs.getStringList(key) ?? const <String>[]).toSet();
+    current.add(id);
+    await prefs.setStringList(key, current.toList());
+  }
+
+  Future<void> _removePendingDelete(String key, String id) async {
+    if (id.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    final current = (prefs.getStringList(key) ?? const <String>[]).toSet();
+    if (current.remove(id)) {
+      await prefs.setStringList(key, current.toList());
+    }
+  }
 
   Future<Database> _readyDb() async {
     final db = await _dbHelper.database;
@@ -342,11 +365,14 @@ class SalesRepository {
   }
 
   Future<void> deleteParty(String id) async {
+    await _addPendingDelete('pending_deleted_parties', id);
     final db = await _readyDb();
     await db.delete('parties', where: 'id = ?', whereArgs: [id]);
     try {
       final res = await ApiService.deleteParty(id);
-      if (res['success'] != true) {
+      if (res['success'] == true) {
+        await _removePendingDelete('pending_deleted_parties', id);
+      } else {
         final sync = await SyncService.getInstance();
         await sync.queueMutation(collection: 'parties', data: {'id': id, 'isDeleted': 1});
       }
@@ -535,11 +561,14 @@ class SalesRepository {
   }
 
   Future<void> deleteItem(String id) async {
+    await _addPendingDelete('pending_deleted_items', id);
     final db = await _readyDb();
     await db.delete('items', where: 'id = ?', whereArgs: [id]);
     try {
       final res = await ApiService.deleteItem(id);
-      if (res['success'] != true) {
+      if (res['success'] == true) {
+        await _removePendingDelete('pending_deleted_items', id);
+      } else {
         final sync = await SyncService.getInstance();
         await sync.queueMutation(collection: 'items', data: {'id': id, 'isDeleted': 1});
       }
@@ -657,8 +686,10 @@ class SalesRepository {
       final res = await ApiService.fetchSaleOrders(businessId);
       if (res['success'] == true && res['orders'] is List) {
         final db = await _readyDb();
+        final pendingDeleted = await _getPendingDeletes('pending_deleted_sales');
         final cloudOrders = (res['orders'] as List)
             .map((o) => SaleOrderModel.fromApi(o as Map<String, dynamic>))
+            .where((o) => !pendingDeleted.contains(o.id))
             .toList();
         for (final o in cloudOrders) {
           await db.insert('sales_orders', o.toDb(),
@@ -689,6 +720,7 @@ class SalesRepository {
   }
 
   Future<void> deleteSaleOrder(String id) async {
+    await _addPendingDelete('pending_deleted_sales', id);
     final db = await _readyDb();
     final oldMaps = await db.query('sales_orders',
         where: 'id = ?', whereArgs: [id]);
@@ -699,7 +731,9 @@ class SalesRepository {
     await db.delete('sales_orders', where: 'id = ?', whereArgs: [id]);
     try {
       final res = await ApiService.deleteSaleOrder(id);
-      if (res['success'] != true) {
+      if (res['success'] == true) {
+        await _removePendingDelete('pending_deleted_sales', id);
+      } else {
         final sync = await SyncService.getInstance();
         await sync.queueMutation(collection: 'salesOrders', data: {'id': id, 'isDeleted': 1});
       }
@@ -805,8 +839,10 @@ class SalesRepository {
       final res = await ApiService.fetchPayments(businessId, partyId);
       if (res['success'] == true && res['payments'] is List) {
         final db = await _readyDb();
+        final pendingDeleted = await _getPendingDeletes('pending_deleted_payments');
         final cloudPayments = (res['payments'] as List)
             .map((p) => PaymentModel.fromApi(p as Map<String, dynamic>))
+            .where((p) => !pendingDeleted.contains(p.id))
             .toList();
         for (final p in cloudPayments) {
           await db.insert('payments', p.toDb(),
@@ -821,11 +857,14 @@ class SalesRepository {
   }
 
   Future<void> deletePayment(String id) async {
+    await _addPendingDelete('pending_deleted_payments', id);
     final db = await _readyDb();
     await db.delete('payments', where: 'id = ?', whereArgs: [id]);
     try {
       final res = await ApiService.deletePayment(id);
-      if (res['success'] != true) {
+      if (res['success'] == true) {
+        await _removePendingDelete('pending_deleted_payments', id);
+      } else {
         final sync = await SyncService.getInstance();
         await sync.queueMutation(collection: 'payments', data: {'id': id, 'isDeleted': 1});
       }
@@ -1015,8 +1054,10 @@ class SalesRepository {
       final res = await ApiService.fetchPurchaseOrders(businessId);
       if (res['success'] == true && res['orders'] is List) {
         final db = await _readyDb();
+        final pendingDeleted = await _getPendingDeletes('pending_deleted_purchases');
         final cloudOrders = (res['orders'] as List)
             .map((o) => PurchaseOrderModel.fromApi(o as Map<String, dynamic>))
+            .where((o) => !pendingDeleted.contains(o.id))
             .toList();
         for (final o in cloudOrders) {
           final existing = await db.rawQuery(
@@ -1055,6 +1096,7 @@ class SalesRepository {
   }
 
   Future<void> deletePurchaseOrder(String id) async {
+    await _addPendingDelete('pending_deleted_purchases', id);
     final db = await _readyDb();
     final oldMaps = await db.query('purchase_orders',
         where: 'id = ?', whereArgs: [id]);
@@ -1068,7 +1110,9 @@ class SalesRepository {
     } catch (_) {}
     try {
       final res = await ApiService.deletePurchaseOrder(id);
-      if (res['success'] != true) {
+      if (res['success'] == true) {
+        await _removePendingDelete('pending_deleted_purchases', id);
+      } else {
         final sync = await SyncService.getInstance();
         await sync.queueMutation(collection: 'purchaseOrders', data: {'id': id, 'isDeleted': 1});
       }
