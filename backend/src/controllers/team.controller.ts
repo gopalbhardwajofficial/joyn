@@ -1,6 +1,6 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { getDbPool } from '../db/connection.js';
-import { send2FactorOtp, sendFast2SmsWhatsAppTeamInvite } from '../services/sms.service.js';
+import { sendFast2SmsWhatsAppTeamInvite } from '../services/sms.service.js';
 
 export async function getTeamMembersHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
@@ -209,27 +209,25 @@ export async function createTeamMemberHandler(req: FastifyRequest, reply: Fastif
     const inviteMessage = `${bizName} has invited you to join the app as a team member for the ${finalRoleName} role. Please accept and download the app here: https://api.joynonline.in/download`;
 
     // 1. Trigger Official Fast2SMS WhatsApp Template Message to Indian mobile number
+    let whatsappInvite: { success: boolean; message: string; requestId?: string } | null = null;
     try {
       if (cleanPhone && cleanPhone.length === 10) {
-        sendFast2SmsWhatsAppTeamInvite(cleanPhone, m.name, finalRoleName, bizName).catch((err) => {
-          console.warn('Fast2SMS WhatsApp dispatch warning:', err?.message || err);
-        });
+        whatsappInvite = await sendFast2SmsWhatsAppTeamInvite(
+          cleanPhone,
+          m.name,
+          finalRoleName,
+          bizName
+        );
       }
-    } catch (_) {}
-
-    // 2. Trigger SMS to Indian mobile number as fallback
-    try {
-      if (cleanPhone && cleanPhone.length === 10) {
-        send2FactorOtp(cleanPhone).catch((err) => {
-          console.warn('Invite SMS dispatch warning:', err?.message || err);
-        });
-      }
-    } catch (_) {}
+    } catch (err: any) {
+      console.warn('Fast2SMS WhatsApp dispatch warning:', err?.message || err);
+    }
 
     return reply.status(201).send({
       success: true,
       message: 'Team member added successfully.',
       inviteMessage,
+      whatsappInvite,
       teamMember: {
         id: m.id,
         name: m.name,
