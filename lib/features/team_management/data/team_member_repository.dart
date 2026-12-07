@@ -41,7 +41,7 @@ class TeamMemberRepository {
     return maps.map((map) => TeamMemberModel.fromDb(map)).toList();
   }
 
-  Future<void> insertTeamMember(TeamMemberModel member) async {
+  Future<Map<String, dynamic>?> insertTeamMember(TeamMemberModel member) async {
     final db = await _dbHelper.database;
     await db.insert(
       'team_members',
@@ -64,8 +64,16 @@ class TeamMemberRepository {
           );
         }
       }
+      if (res['whatsappInvite'] is Map) {
+        return Map<String, dynamic>.from(res['whatsappInvite'] as Map);
+      }
+      return {
+        'success': false,
+        'message': res['message']?.toString() ?? 'WhatsApp invite status unavailable.',
+      };
     } catch (e) {
       debugPrint('Failed to sync team member to cloud: $e');
+      return {'success': false, 'message': e.toString()};
     }
   }
 

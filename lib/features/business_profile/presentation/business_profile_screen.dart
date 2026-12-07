@@ -971,18 +971,20 @@ class _BusinessProfileScreenState
           context.push('/team-member-activity-log', extra: member);
         }
       } else {
-        await _teamMemberRepository.insertTeamMember(member);
-
-        // Trigger WhatsApp & SMS invitation to the new team member
-        final bizName = _businessNameController.text.trim().isNotEmpty && _businessNameController.text.trim() != 'My Business'
-            ? _businessNameController.text.trim()
-            : 'JOYN';
-        final role = member.roleName.isNotEmpty ? member.roleName : 'Team Member';
-        final inviteMessage = '$bizName has invited you to join the app as a team member for the $role role. Please accept and download the app here: https://api.joynonline.in/download';
-
-        if (mounted) {
-          Share.share(inviteMessage, subject: 'Invitation to join $bizName');
-        }
+        final whatsappResult = await _teamMemberRepository.insertTeamMember(member);
+        if (!mounted) return;
+        final isSent = whatsappResult?['success'] == true;
+        final msg = isSent
+            ? 'Team member added & WhatsApp invite sent successfully!'
+            : 'Team member added, but WhatsApp invite failed: ${whatsappResult?['message'] ?? 'Template pending/error'}';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg),
+            backgroundColor: isSent ? JoynColors.success : Colors.orange.shade800,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 4),
+          ),
+        );
       }
     }
   }
