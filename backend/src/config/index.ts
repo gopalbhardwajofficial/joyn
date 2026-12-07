@@ -12,7 +12,7 @@ export const config = {
   fast2sms: {
     apiKey: process.env.FAST2SMS_API_KEY || 'unI5ruwCDO9gEegPZNj1AX0Vh1EJchzXtpSrDNbolIt9vjW1ASfzUR0dNslY4GNaSBkq6KFX5MkNZLK9',
     phoneNumberId: process.env.FAST2SMS_PHONE_NUMBER_ID || '1408305535691553',
-    teamMessageId: process.env.FAST2SMS_TEAM_MESSAGE_ID || '37523',
+    teamMessageId: process.env.FAST2SMS_TEAM_MESSAGE_ID || '50888',
   },
   redis: {
     host: process.env.REDIS_HOST || '127.0.0.1',

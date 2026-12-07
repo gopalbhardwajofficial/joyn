@@ -75,7 +75,8 @@ export async function sendFast2SmsWhatsAppTeamInvite(
   phoneNumber: string,
   memberName: string,
   roleName: string,
-  businessName: string
+  businessName: string,
+  inviterName?: string
 ): Promise<{ success: boolean; message: string; requestId?: string }> {
   const cleanPhone = phoneNumber.replace(/\D/g, '').slice(-10);
   if (cleanPhone.length !== 10) {
@@ -85,13 +86,14 @@ export async function sendFast2SmsWhatsAppTeamInvite(
   const cleanMemberName = (memberName || 'Team Member').trim();
   const cleanRoleName = (roleName || 'Team Member').trim();
   const cleanBizName = (businessName || 'JOYN Business').trim();
+  const cleanInviterName = (inviterName && inviterName.trim().length > 0 ? inviterName : cleanBizName).trim();
 
   try {
     const payload = {
       message_id: config.fast2sms.teamMessageId,
       phone_number_id: config.fast2sms.phoneNumberId,
       numbers: cleanPhone,
-      variables_values: `${cleanMemberName}|${cleanRoleName}|${cleanBizName}`
+      variables_values: `${cleanMemberName}|${cleanRoleName}|${cleanInviterName}|${cleanBizName}`
     };
 
     console.log(`Sending Fast2SMS WhatsApp invite to ${cleanPhone}...`, payload);

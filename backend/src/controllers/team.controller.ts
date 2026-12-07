@@ -197,16 +197,25 @@ export async function createTeamMemberHandler(req: FastifyRequest, reply: Fastif
       [activeBusinessId, user?.userId || null, m.id, m.name, 'Team Member Joined', `${m.name} assigned as ${finalRoleName}`]
     );
 
-    // Fetch business name for invitation message
+    // Fetch business name & owner/inviter name for invitation message
     let bizName = 'JOYN Business';
+    let inviterName = '';
     try {
-      const bRes = await pool.query('SELECT business_name FROM business_profile WHERE id = $1', [activeBusinessId]);
-      if (bRes.rows.length > 0 && bRes.rows[0].business_name) {
-        bizName = bRes.rows[0].business_name;
+      const bRes = await pool.query('SELECT business_name, owner_name FROM business_profile WHERE id = $1', [activeBusinessId]);
+      if (bRes.rows.length > 0) {
+        if (bRes.rows[0].business_name) bizName = bRes.rows[0].business_name;
+        if (bRes.rows[0].owner_name) inviterName = bRes.rows[0].owner_name;
+      }
+      if (!inviterName && user?.userId) {
+        const uRes = await pool.query('SELECT full_name FROM users WHERE id = $1', [user.userId]);
+        if (uRes.rows.length > 0 && uRes.rows[0].full_name) {
+          inviterName = uRes.rows[0].full_name;
+        }
       }
     } catch (_) {}
+    if (!inviterName) inviterName = bizName;
 
-    const inviteMessage = `${bizName} has invited you to join the app as a team member for the ${finalRoleName} role. Please accept and download the app here: https://api.joynonline.in/download`;
+    const inviteMessage = `Access Granted! Hello ${m.name}! You have been invited by ${inviterName} to join ${bizName} as a ${finalRoleName} on JOYN. You can now log in to the app using your registered mobile number to access your team's workspace and get started.`;
 
     // 1. Trigger Official Fast2SMS WhatsApp Template Message to Indian mobile number
     let whatsappInvite: { success: boolean; message: string; requestId?: string } | null = null;
@@ -216,7 +225,8 @@ export async function createTeamMemberHandler(req: FastifyRequest, reply: Fastif
           cleanPhone,
           m.name,
           finalRoleName,
-          bizName
+          bizName,
+          inviterName
         );
       }
     } catch (err: any) {
