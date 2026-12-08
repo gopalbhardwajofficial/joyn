@@ -60,6 +60,7 @@ class _StockHealthScreenState extends State<StockHealthScreen> {
         backgroundColor: JoynColors.surface,
         elevation: 0,
         scrolledUnderElevation: 0,
+        titleSpacing: 4,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: JoynColors.primaryText),
           onPressed: () => Navigator.pop(context),
@@ -71,14 +72,16 @@ class _StockHealthScreenState extends State<StockHealthScreen> {
             fontSize: 18,
             color: JoynColors.primaryText,
           ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
       body: Column(
         children: [
           // Stock Valuation Header Card
           Container(
-            margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            padding: const EdgeInsets.all(16),
+            margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [const Color(0xFF1E293B), const Color(0xFF0F172A)],
@@ -126,7 +129,7 @@ class _StockHealthScreenState extends State<StockHealthScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
@@ -135,9 +138,10 @@ class _StockHealthScreenState extends State<StockHealthScreen> {
                         children: [
                           Text('At Cost Price',
                               style: JoynTypography.caption.copyWith(
-                                color: Colors.white.withValues(alpha: 0.6),
+                                color: Colors.white.withValues(alpha: 0.65),
                                 fontSize: 11,
                               )),
+                          const SizedBox(height: 4),
                           Text(
                             '₹${widget.totalStockCost.toStringAsFixed(2)}',
                             style: JoynTypography.titleMedium.copyWith(
@@ -145,11 +149,14 @@ class _StockHealthScreenState extends State<StockHealthScreen> {
                               fontSize: 18,
                               color: Colors.white,
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ],
                       ),
                     ),
-                    Container(width: 1, height: 32, color: Colors.white.withValues(alpha: 0.15)),
+                    const SizedBox(width: 16),
+                    Container(width: 1, height: 36, color: Colors.white.withValues(alpha: 0.15)),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Column(
@@ -157,9 +164,10 @@ class _StockHealthScreenState extends State<StockHealthScreen> {
                         children: [
                           Text('Potential Sale Value',
                               style: JoynTypography.caption.copyWith(
-                                color: Colors.white.withValues(alpha: 0.6),
+                                color: Colors.white.withValues(alpha: 0.65),
                                 fontSize: 11,
                               )),
+                          const SizedBox(height: 4),
                           Text(
                             '₹${widget.potentialStockSale.toStringAsFixed(2)}',
                             style: JoynTypography.titleMedium.copyWith(
@@ -167,15 +175,17 @@ class _StockHealthScreenState extends State<StockHealthScreen> {
                               fontSize: 18,
                               color: const Color(0xFF34D399),
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(8),
@@ -183,13 +193,17 @@ class _StockHealthScreenState extends State<StockHealthScreen> {
                   child: Row(
                     children: [
                       const Icon(Icons.trending_up_rounded, color: Color(0xFF34D399), size: 16),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Expected Inventory Profit Margin: ₹${potentialProfit.toStringAsFixed(2)}',
-                        style: JoynTypography.caption.copyWith(
-                          color: Colors.white.withValues(alpha: 0.9),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 11.5,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Expected Inventory Profit Margin: ₹${potentialProfit.toStringAsFixed(2)}',
+                          style: JoynTypography.caption.copyWith(
+                            color: Colors.white.withValues(alpha: 0.9),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 11.5,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],

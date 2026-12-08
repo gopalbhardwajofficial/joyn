@@ -66,12 +66,15 @@ class _PartyAnalyticsScreenState extends State<PartyAnalyticsScreen>
         backgroundColor: JoynColors.surface,
         elevation: 0,
         scrolledUnderElevation: 0,
+        toolbarHeight: 64,
+        titleSpacing: 4,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: JoynColors.primaryText),
           onPressed: () => Navigator.pop(context),
         ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               'Party & Credit Analytics',
@@ -80,13 +83,18 @@ class _PartyAnalyticsScreenState extends State<PartyAnalyticsScreen>
                 fontSize: 18,
                 color: JoynColors.primaryText,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
+            const SizedBox(height: 3),
             Text(
               'Period: ${widget.dateRangeLabel}',
               style: JoynTypography.caption.copyWith(
-                fontSize: 11,
+                fontSize: 11.5,
                 color: JoynColors.secondaryText,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
@@ -100,7 +108,8 @@ class _PartyAnalyticsScreenState extends State<PartyAnalyticsScreen>
               controller: _tabController,
               labelColor: JoynColors.primary,
               unselectedLabelColor: JoynColors.secondaryText,
-              labelStyle: JoynTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700),
+              labelStyle: JoynTypography.bodyMedium.copyWith(fontWeight: FontWeight.w700, fontSize: 13),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
               indicatorColor: JoynColors.primary,
               indicatorWeight: 3,
               tabs: [
@@ -108,9 +117,15 @@ class _PartyAnalyticsScreenState extends State<PartyAnalyticsScreen>
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.person_rounded, size: 16),
-                      const SizedBox(width: 4),
-                      Text('Customers (${widget.topCustomers.length})'),
+                      const Icon(Icons.person_rounded, size: 15),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          'Customers (${widget.topCustomers.length})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -118,9 +133,15 @@ class _PartyAnalyticsScreenState extends State<PartyAnalyticsScreen>
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.local_shipping_rounded, size: 16),
-                      const SizedBox(width: 4),
-                      Text('Suppliers (${widget.topSuppliers.length})'),
+                      const Icon(Icons.local_shipping_rounded, size: 15),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          'Suppliers (${widget.topSuppliers.length})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -128,9 +149,15 @@ class _PartyAnalyticsScreenState extends State<PartyAnalyticsScreen>
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.access_time_filled_rounded, size: 16),
-                      SizedBox(width: 4),
-                      Text('Credit Aging'),
+                      Icon(Icons.access_time_filled_rounded, size: 15),
+                      SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          'Credit Aging',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ],
                   ),
                 ),
