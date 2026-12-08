@@ -66,6 +66,8 @@ class UserBusinessModel {
   final String state;
   final String userRole;
   final bool isOwner;
+  final String? teamMemberId;
+  final String inviteStatus;
   final BusinessPermissions permissions;
 
   const UserBusinessModel({
@@ -81,6 +83,8 @@ class UserBusinessModel {
     this.state = '',
     this.userRole = 'Owner',
     this.isOwner = true,
+    this.teamMemberId,
+    this.inviteStatus = 'accepted',
     this.permissions = BusinessPermissions.allGranted,
   });
 
@@ -100,6 +104,8 @@ class UserBusinessModel {
       state: map['state']?.toString() ?? '',
       userRole: map['userRole']?.toString() ?? (isOwnerVal ? 'Owner' : 'Staff'),
       isOwner: isOwnerVal,
+      teamMemberId: map['teamMemberId']?.toString(),
+      inviteStatus: isOwnerVal ? 'accepted' : (map['inviteStatus']?.toString() ?? 'accepted'),
       permissions: isOwnerVal
           ? BusinessPermissions.allGranted
           : BusinessPermissions.fromMap(permissionsMap),
@@ -123,6 +129,8 @@ class UserBusinessModel {
       'state': state,
       'userRole': userRole,
       'isOwner': isOwner,
+      'teamMemberId': teamMemberId,
+      'inviteStatus': inviteStatus,
       'permissions': permissions.toMap(),
     };
   }

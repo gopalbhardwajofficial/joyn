@@ -1127,6 +1127,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
+    await ApiService.logoutBackend();
     await ApiService.clearToken();
     await ApiService.clearActiveBusinessId();
     await _storage?.clearActiveBusinessData(state.businessName);

@@ -2,6 +2,40 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { send2FactorOtp, verify2FactorOtp } from '../services/sms.service.js';
 import { deleteCache } from '../redis/client.js';
 import { getDbPool } from '../db/connection.js';
+import { ensureTeamPresenceSchema } from './team.controller.js';
+
+async function recordTeamMemberLogin(pool: any, userId: string, cleanPhone: string, cleanEmail: string) {
+  try {
+    await ensureTeamPresenceSchema(pool);
+    const conditions: string[] = ['user_id = $1'];
+    const params: any[] = [userId];
+    if (cleanPhone && cleanPhone.length >= 10) {
+      params.push(cleanPhone, `+91${cleanPhone}`);
+      conditions.push(`phone = $${params.length - 1} OR phone = $${params.length} OR RIGHT(phone, 10) = $${params.length - 1}`);
+    }
+    if (cleanEmail) {
+      params.push(cleanEmail);
+      conditions.push(`LOWER(email) = $${params.length}`);
+    }
+
+    const updated = await pool.query(
+      `UPDATE team_members
+       SET is_online = 1, last_login_at = CURRENT_TIMESTAMP
+       WHERE (${conditions.join(' OR ')}) AND COALESCE(invite_status, 'accepted') = 'accepted' AND is_active = 1
+       RETURNING id, business_id`,
+      params
+    );
+    for (const row of updated.rows) {
+      await pool.query(
+        `INSERT INTO team_member_sessions (business_id, team_member_id, user_id, event_type, device_info)
+         VALUES ($1, $2, $3, 'LOGIN', 'Mobile App Login')`,
+        [row.business_id, row.id, userId]
+      );
+    }
+  } catch (err) {
+    console.error('recordTeamMemberLogin error:', err);
+  }
+}
 
 export async function sendOtpHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
@@ -49,13 +83,15 @@ export async function verifyOtpHandler(req: FastifyRequest, reply: FastifyReply)
     // 2. Delete used OTP
     await deleteCache(`otp:${cleanPhone}`);
 
-    // 3. Auto-link team_members with this user_id if invited previously
+    // 3. Auto-link team_members with this user_id if invited previously & record online login
+    await ensureTeamPresenceSchema(pool);
     await pool.query(
       `UPDATE team_members
-       SET user_id = $1, is_active = 1
+       SET user_id = $1
        WHERE (phone = $2 OR phone = $3 OR RIGHT(phone, 10) = $2) AND user_id IS NULL`,
       [user.id, cleanPhone, `+91${cleanPhone}`]
     );
+    await recordTeamMemberLogin(pool, user.id, cleanPhone, '');
 
     // 4. Issue Asymmetric RSA / JWT Token
     const tokenPayload = { userId: user.id, phone: user.phone_number };
@@ -108,9 +144,10 @@ export async function verifyOtpHandler(req: FastifyRequest, reply: FastifyReply)
       }
     }
 
-    // 6. Fetch Active Member Businesses
+    // 6. Fetch Active & Pending Member Businesses (exclude rejected)
     const memberRes = await pool.query(
-      `SELECT b.*, tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
+      `SELECT b.*, tm.id as team_member_id, COALESCE(tm.invite_status, 'accepted') as invite_status,
+              tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
               COALESCE(r.access_sales, 1) as access_sales,
               COALESCE(r.access_purchase, 1) as access_purchase,
               COALESCE(r.access_inventory, 1) as access_inventory,
@@ -120,7 +157,9 @@ export async function verifyOtpHandler(req: FastifyRequest, reply: FastifyReply)
        FROM team_members tm
        JOIN business_profile b ON tm.business_id = b.id
        LEFT JOIN roles r ON tm.role_id = r.id
-       WHERE (tm.user_id = $1 OR tm.phone = $2 OR tm.phone = $3 OR RIGHT(tm.phone, 10) = $2) AND tm.is_active = 1
+       WHERE (tm.user_id = $1 OR tm.phone = $2 OR tm.phone = $3 OR RIGHT(tm.phone, 10) = $2)
+         AND tm.is_active = 1
+         AND COALESCE(tm.invite_status, 'pending') <> 'rejected'
        ORDER BY tm.created_at DESC`,
       [user.id, cleanPhone, `+91${cleanPhone}`]
     );
@@ -156,6 +195,8 @@ export async function verifyOtpHandler(req: FastifyRequest, reply: FastifyReply)
         state: b.state,
         userRole: b.user_role || (b.is_owner ? 'Owner' : 'Staff'),
         isOwner: b.is_owner === true,
+        teamMemberId: b.is_owner ? null : (b.team_member_id || null),
+        inviteStatus: b.is_owner ? 'accepted' : (b.invite_status || 'pending'),
         permissions: b.is_owner ? {
           accessSales: true,
           accessPurchase: true,
@@ -217,13 +258,15 @@ export async function googleAuthHandler(req: FastifyRequest, reply: FastifyReply
     const tokenPayload = { userId: user.id, email: user.email, phone: user.phone_number || '' };
     const accessToken = (req.server as any).jwt.sign(tokenPayload, { expiresIn: '15d' });
 
-    // Auto-link team_members with this user_id if invited previously
+    // Auto-link team_members with this user_id if invited previously & record online login
+    await ensureTeamPresenceSchema(pool);
     await pool.query(
       `UPDATE team_members
        SET user_id = $1
        WHERE LOWER(email) = $2 AND user_id IS NULL`,
       [user.id, cleanEmail]
     );
+    await recordTeamMemberLogin(pool, user.id, '', cleanEmail);
 
     // 3. Fetch Owned Businesses
     const ownedRes = await pool.query(
@@ -234,9 +277,10 @@ export async function googleAuthHandler(req: FastifyRequest, reply: FastifyReply
       [user.id]
     );
 
-    // 4. Fetch Active Member Businesses
+    // 4. Fetch Active & Pending Member Businesses (exclude rejected)
     const memberRes = await pool.query(
-      `SELECT b.*, tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
+      `SELECT b.*, tm.id as team_member_id, COALESCE(tm.invite_status, 'accepted') as invite_status,
+              tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
               COALESCE(r.access_sales, 1) as access_sales,
               COALESCE(r.access_purchase, 1) as access_purchase,
               COALESCE(r.access_inventory, 1) as access_inventory,
@@ -246,7 +290,9 @@ export async function googleAuthHandler(req: FastifyRequest, reply: FastifyReply
        FROM team_members tm
        JOIN business_profile b ON tm.business_id = b.id
        LEFT JOIN roles r ON tm.role_id = r.id
-       WHERE (tm.user_id = $1 OR tm.email = $2) AND tm.is_active = 1
+       WHERE (tm.user_id = $1 OR LOWER(tm.email) = $2)
+         AND tm.is_active = 1
+         AND COALESCE(tm.invite_status, 'pending') <> 'rejected'
        ORDER BY tm.created_at DESC`,
       [user.id, cleanEmail]
     );
@@ -282,6 +328,8 @@ export async function googleAuthHandler(req: FastifyRequest, reply: FastifyReply
         state: b.state,
         userRole: b.user_role || (b.is_owner ? 'Owner' : 'Staff'),
         isOwner: b.is_owner === true,
+        teamMemberId: b.is_owner ? null : (b.team_member_id || null),
+        inviteStatus: b.is_owner ? 'accepted' : (b.invite_status || 'pending'),
         permissions: b.is_owner
           ? {
               accessSales: true,
@@ -304,5 +352,33 @@ export async function googleAuthHandler(req: FastifyRequest, reply: FastifyReply
   } catch (error: any) {
     console.error('Google Auth Error:', error);
     return reply.status(500).send({ success: false, message: error?.message || 'Google authentication failed.' });
+  }
+}
+
+export async function logoutHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    await req.jwtVerify();
+    const user = (req as any).user;
+    if (user?.userId) {
+      const pool = getDbPool();
+      await ensureTeamPresenceSchema(pool);
+      const updated = await pool.query(
+        `UPDATE team_members
+         SET is_online = 0, last_logout_at = CURRENT_TIMESTAMP
+         WHERE user_id = $1 AND COALESCE(invite_status, 'accepted') = 'accepted'
+         RETURNING id, business_id`,
+        [user.userId]
+      );
+      for (const row of updated.rows) {
+        await pool.query(
+          `INSERT INTO team_member_sessions (business_id, team_member_id, user_id, event_type, device_info)
+           VALUES ($1, $2, $3, 'LOGOUT', 'Mobile App Logout')`,
+          [row.business_id, row.id, user.userId]
+        );
+      }
+    }
+    return reply.send({ success: true, message: 'Logged out successfully.' });
+  } catch (error: any) {
+    return reply.send({ success: true, message: 'Session cleared.' });
   }
 }

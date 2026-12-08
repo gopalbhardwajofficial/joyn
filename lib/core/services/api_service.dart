@@ -124,6 +124,19 @@ class ApiService {
     }
   }
 
+  static Future<void> logoutBackend() async {
+    try {
+      final headers = await _getHeaders();
+      await http
+          .post(
+            Uri.parse('$baseUrl/auth/logout'),
+            headers: headers,
+            body: jsonEncode({}),
+          )
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {}
+  }
+
   /// Phase 1: GSTIN Auto-Lookup & Address Extraction
   static Future<Map<String, dynamic>> lookupGst(String gstin) async {
     try {
@@ -742,6 +755,40 @@ class ApiService {
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'logs': []};
+    }
+  }
+
+  static Future<Map<String, dynamic>> respondToTeamInvitation({
+    required String teamMemberId,
+    required String action,
+  }) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/team-members/invitations/$teamMemberId/respond'),
+            headers: headers,
+            body: jsonEncode({'action': action}),
+          )
+          .timeout(const Duration(seconds: 12));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  static Future<Map<String, dynamic>> fetchMemberSessions(String memberId, [String? businessId]) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final response = await http
+          .get(
+            Uri.parse('$baseUrl/team-members/$memberId/sessions'),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 10));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'sessions': []};
     }
   }
 

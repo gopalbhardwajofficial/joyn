@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/models/user_business_model.dart';
+import '../../../core/services/api_service.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../dashboard/presentation/business_setup_bottom_sheet.dart';
@@ -86,8 +87,113 @@ class _CompanySelectionScreenState
   void _handleExistingCompanySelect(
       BuildContext context, WidgetRef ref, String companyName, [UserBusinessModel? business]) {
     HapticFeedback.selectionClick();
+    if (business != null && !business.isOwner && business.inviteStatus == 'pending') {
+      _showInvitationResponseDialog(context, ref, business);
+      return;
+    }
     ref.read(authProvider.notifier).selectCompany(companyName, business);
     context.go('/dashboard');
+  }
+
+  Future<void> _showInvitationResponseDialog(
+      BuildContext context, WidgetRef ref, UserBusinessModel business) async {
+    final teamMemberId = business.teamMemberId;
+    if (teamMemberId == null || teamMemberId.isEmpty) {
+      ref.read(authProvider.notifier).selectCompany(business.businessName, business);
+      context.go('/dashboard');
+      return;
+    }
+
+    bool isSubmitting = false;
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text(
+            'Business Invitation',
+            style: JoynTypography.titleMedium.copyWith(fontWeight: FontWeight.w800),
+          ),
+          content: Text(
+            'You have been invited to join "${business.businessName}" as ${business.userRole}. Would you like to accept or reject this invitation?',
+            style: JoynTypography.bodyMedium.copyWith(color: JoynColors.secondaryText, height: 1.4),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      setDialogState(() => isSubmitting = true);
+                      final res = await ApiService.respondToTeamInvitation(
+                        teamMemberId: teamMemberId,
+                        action: 'reject',
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      await ref.read(authProvider.notifier).fetchUserBusinessesApi();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              res['success'] == true
+                                  ? 'Invitation rejected.'
+                                  : (res['message']?.toString() ?? 'Failed to reject invitation.'),
+                            ),
+                            backgroundColor: JoynColors.error,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    },
+              child: Text(
+                'Reject',
+                style: TextStyle(color: JoynColors.error, fontWeight: FontWeight.w700),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      setDialogState(() => isSubmitting = true);
+                      final res = await ApiService.respondToTeamInvitation(
+                        teamMemberId: teamMemberId,
+                        action: 'accept',
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (res['success'] == true) {
+                        await ref.read(authProvider.notifier).fetchUserBusinessesApi();
+                        await ref.read(authProvider.notifier).selectCompany(business.businessName, business);
+                        if (context.mounted) {
+                          context.go('/dashboard');
+                        }
+                      } else if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(res['message']?.toString() ?? 'Failed to accept invitation.'),
+                            backgroundColor: JoynColors.error,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: JoynColors.success,
+                foregroundColor: Colors.white,
+                elevation: 0,
+              ),
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Accept', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _handleCreateNewBusiness(BuildContext context, WidgetRef ref) {
@@ -431,7 +537,9 @@ class _CompanySelectionScreenState
                             decoration: BoxDecoration(
                               color: isOwner
                                   ? const Color(0xFFDCFCE7)
-                                  : const Color(0xFFFEF3C7),
+                                  : (business.inviteStatus == 'pending'
+                                      ? const Color(0xFFFEF3C7)
+                                      : const Color(0xFFDBEAFE)),
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Row(
@@ -440,21 +548,31 @@ class _CompanySelectionScreenState
                                 Icon(
                                   isOwner
                                       ? Icons.verified_user_rounded
-                                      : Icons.badge_outlined,
+                                      : (business.inviteStatus == 'pending'
+                                          ? Icons.mark_email_unread_outlined
+                                          : Icons.badge_outlined),
                                   size: 11,
                                   color: isOwner
                                       ? const Color(0xFF166534)
-                                      : const Color(0xFF92400E),
+                                      : (business.inviteStatus == 'pending'
+                                          ? const Color(0xFF92400E)
+                                          : const Color(0xFF1D4ED8)),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  isOwner ? 'Owner' : 'Staff • ${business.userRole}',
+                                  isOwner
+                                      ? 'Owner'
+                                      : (business.inviteStatus == 'pending'
+                                          ? 'Invited • Tap to Accept/Reject'
+                                          : 'Staff • ${business.userRole}'),
                                   style: JoynTypography.caption.copyWith(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w700,
                                     color: isOwner
                                         ? const Color(0xFF166534)
-                                        : const Color(0xFF92400E),
+                                        : (business.inviteStatus == 'pending'
+                                            ? const Color(0xFF92400E)
+                                            : const Color(0xFF1D4ED8)),
                                   ),
                                 ),
                               ],

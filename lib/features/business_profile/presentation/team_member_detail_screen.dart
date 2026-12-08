@@ -8,6 +8,7 @@ import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../team_management/data/team_member_repository.dart';
 import '../../team_management/models/team_member_model.dart';
+import 'team_member_login_history_screen.dart';
 import 'widgets/add_team_member_dialog.dart'
     show kAvatarPrefix, kPresetAvatars, buildPresetAvatarWidget;
 
@@ -460,14 +461,9 @@ class _TeamMemberDetailScreenState extends State<TeamMemberDetailScreen> {
             _StaggeredItem(index: 0, child: _buildProfileHero()),
             const SizedBox(height: 20),
 
-            _StaggeredItem(index: 1, child: _buildSectionLabel('Access & Status Control')),
+            _StaggeredItem(index: 1, child: _buildSectionLabel('Performance (Last 30 Days)')),
             const SizedBox(height: 12),
-            _StaggeredItem(index: 2, child: _buildStatusControlCard()),
-            const SizedBox(height: 20),
-
-            _StaggeredItem(index: 3, child: _buildSectionLabel('Performance (Last 30 Days)')),
-            const SizedBox(height: 12),
-            _StaggeredItem(index: 4, child: _buildPerformanceCard()),
+            _StaggeredItem(index: 2, child: _buildPerformanceCard()),
             const SizedBox(height: 20),
 
             _StaggeredItem(
@@ -674,7 +670,9 @@ class _TeamMemberDetailScreenState extends State<TeamMemberDetailScreen> {
   // PROFILE HERO — gradient card
   // =================================================================
   Widget _buildProfileHero() {
-    final statusLabel = _member.isActive ? 'Active' : 'Not Active';
+    final statusLabel = _member.inviteStatus == 'accepted'
+        ? (_member.isOnline ? 'Accepted • Online' : 'Accepted • Offline')
+        : (_member.inviteStatus == 'rejected' ? 'Rejected' : 'Request Sent');
 
     return Container(
       decoration: BoxDecoration(
@@ -838,47 +836,48 @@ class _TeamMemberDetailScreenState extends State<TeamMemberDetailScreen> {
                         ],
                       ),
                     ),
-                    // Status pill (interactive tap to toggle)
-                    GestureDetector(
-                      onTap: () => _toggleStatus(),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: _member.isActive
-                              ? Colors.white.withValues(alpha: 0.22)
-                              : Colors.black.withValues(alpha: 0.25),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.25),
-                              width: 0.9),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (_member.isActive)
-                              _PulsingDot(color: Colors.white, size: 5)
-                            else
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.7),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            const SizedBox(width: 6),
-                            Text(
-                              statusLabel,
-                              style: JoynTypography.caption.copyWith(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                                letterSpacing: 0.2,
+                    // Status pill (real invite & online/offline status)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _member.inviteStatus == 'accepted'
+                            ? (_member.isOnline
+                                ? Colors.white.withValues(alpha: 0.24)
+                                : Colors.black.withValues(alpha: 0.25))
+                            : (_member.inviteStatus == 'rejected'
+                                ? Colors.red.withValues(alpha: 0.35)
+                                : Colors.orange.withValues(alpha: 0.35)),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.25),
+                            width: 0.9),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_member.inviteStatus == 'accepted' && _member.isOnline)
+                            _PulsingDot(color: Colors.white, size: 5)
+                          else
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.75),
+                                shape: BoxShape.circle,
                               ),
                             ),
-                          ],
-                        ),
+                          const SizedBox(width: 6),
+                          Text(
+                            statusLabel,
+                            style: JoynTypography.caption.copyWith(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -963,9 +962,9 @@ class _TeamMemberDetailScreenState extends State<TeamMemberDetailScreen> {
       ),
       _InfoRow(
         icon: Icons.login_rounded,
-        label: 'Last Login',
+        label: 'Last Login (Tap for History)',
         value: _member.lastLoginTime != null
-            ? '${_member.lastLoginTime!.day}/${_member.lastLoginTime!.month}/${_member.lastLoginTime!.year}'
+            ? '${_member.lastLoginTime!.day}/${_member.lastLoginTime!.month}/${_member.lastLoginTime!.year} ${_member.lastLoginTime!.hour.toString().padLeft(2, '0')}:${_member.lastLoginTime!.minute.toString().padLeft(2, '0')}'
             : 'Never logged in',
         color: const Color(0xFF7C3AED),
         isLast: true,
@@ -976,14 +975,24 @@ class _TeamMemberDetailScreenState extends State<TeamMemberDetailScreen> {
       decoration: BoxDecoration(
         gradient: _P.surfaceGradient,
         borderRadius: BorderRadius.circular(20),
-        // border: _P.hairline(width: 1.0, alpha: 0.85),
         boxShadow: _P.cardShadow,
       ),
       child: Column(
         children: [
           for (final row in rows) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            InkWell(
+              onTap: row.isLast
+                  ? () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => TeamMemberLoginHistoryScreen(member: _member),
+                        ),
+                      );
+                    }
+                  : null,
+              borderRadius: BorderRadius.circular(20),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
                 children: [
                   Container(
@@ -1032,6 +1041,7 @@ class _TeamMemberDetailScreenState extends State<TeamMemberDetailScreen> {
                       JoynColors.secondaryText.withValues(alpha: 0.35)),
                 ],
               ),
+            ),
             ),
             if (!row.isLast)
               Padding(

@@ -2,10 +2,37 @@ import { FastifyRequest, FastifyReply } from 'fastify';
 import { getDbPool } from '../db/connection.js';
 import { sendFast2SmsWhatsAppTeamInvite } from '../services/sms.service.js';
 
+let _teamPresenceSchemaReady = false;
+
+export async function ensureTeamPresenceSchema(pool: any) {
+  if (_teamPresenceSchemaReady) return;
+  try {
+    await pool.query(`ALTER TABLE team_members ADD COLUMN IF NOT EXISTS invite_status VARCHAR(20) DEFAULT 'pending'`);
+    await pool.query(`ALTER TABLE team_members ADD COLUMN IF NOT EXISTS is_online INTEGER DEFAULT 0`);
+    await pool.query(`ALTER TABLE team_members ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP WITH TIME ZONE`);
+    await pool.query(`ALTER TABLE team_members ADD COLUMN IF NOT EXISTS last_logout_at TIMESTAMP WITH TIME ZONE`);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS team_member_sessions (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        business_id UUID NOT NULL REFERENCES business_profile(id) ON DELETE CASCADE,
+        team_member_id UUID NOT NULL REFERENCES team_members(id) ON DELETE CASCADE,
+        user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+        event_type VARCHAR(20) NOT NULL,
+        device_info TEXT DEFAULT '',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    _teamPresenceSchemaReady = true;
+  } catch (err) {
+    console.error('ensureTeamPresenceSchema error:', err);
+  }
+}
+
 export async function getTeamMembersHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const user = (req as any).user;
     const pool = getDbPool();
+    await ensureTeamPresenceSchema(pool);
     const { businessId } = req.query as { businessId?: string };
     let activeBusinessId = (req.headers['x-business-id'] as string) || businessId;
 
@@ -47,8 +74,11 @@ export async function getTeamMembersHandler(req: FastifyRequest, reply: FastifyR
         roleId: m.role_id || '',
         roleName: m.role_name || 'Staff',
         isActive: m.is_active === 1 || m.is_active === true,
+        inviteStatus: m.invite_status || 'pending',
+        isOnline: m.is_online === 1 || m.is_online === true,
         photoPath: m.photo_url || '',
-        lastLoginTime: m.last_login_at,
+        lastLoginTime: m.last_login_at || null,
+        lastLogoutTime: m.last_logout_at || null,
         createdAt: m.created_at,
         permissions: {
           accessSales: m.access_sales === 1 || m.access_sales === true,
@@ -70,6 +100,7 @@ const isValidUUID = (str: any) => typeof str === 'string' && /^[0-9a-f]{8}-[0-9a
 export async function createTeamMemberHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     const pool = getDbPool();
+    await ensureTeamPresenceSchema(pool);
     const user = (req as any).user;
     const body = req.body as any;
     let activeBusinessId = (req.headers['x-business-id'] as string) || body.businessId;
@@ -163,28 +194,32 @@ export async function createTeamMemberHandler(req: FastifyRequest, reply: Fastif
 
     let m;
     if (existing.rows.length > 0) {
-      // Update existing record
+      // Update existing record; if previously rejected, re-send as pending
       const updateRes = await pool.query(
         `UPDATE team_members
-         SET name = $1, role_id = $2, user_id = COALESCE($3, user_id), is_active = 1, email = $4, photo_url = COALESCE($5, photo_url)
+         SET name = $1,
+             role_id = $2,
+             user_id = COALESCE($3, user_id),
+             is_active = 1,
+             invite_status = CASE WHEN invite_status = 'rejected' THEN 'pending' ELSE COALESCE(invite_status, 'pending') END,
+             email = $4,
+             photo_url = COALESCE($5, photo_url)
          WHERE id = $6
          RETURNING *`,
         [name.trim(), resolvedRoleId, linkedUserId, email.trim(), photoPath, existing.rows[0].id]
       );
       m = updateRes.rows[0];
     } else {
-      // Insert new member
+      // Insert new member with pending invite status
       const memberUuid = body.id && isValidUUID(body.id) ? body.id : undefined;
-      // Initial status: if user already has an active account, 1; otherwise 0 (Invited)
-      const initialActive = linkedUserId ? 1 : 0;
       const insertQuery = memberUuid
-        ? `INSERT INTO team_members (id, business_id, user_id, name, phone, email, role_id, photo_url, is_active)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`
-        : `INSERT INTO team_members (business_id, user_id, name, phone, email, role_id, photo_url, is_active)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`;
+        ? `INSERT INTO team_members (id, business_id, user_id, name, phone, email, role_id, photo_url, is_active, invite_status, is_online)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, 'pending', 0) RETURNING *`
+        : `INSERT INTO team_members (business_id, user_id, name, phone, email, role_id, photo_url, is_active, invite_status, is_online)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 1, 'pending', 0) RETURNING *`;
       const insertParams = memberUuid
-        ? [memberUuid, activeBusinessId, linkedUserId, name.trim(), cleanPhone, email.trim(), resolvedRoleId, photoPath, initialActive]
-        : [activeBusinessId, linkedUserId, name.trim(), cleanPhone, email.trim(), resolvedRoleId, photoPath, initialActive];
+        ? [memberUuid, activeBusinessId, linkedUserId, name.trim(), cleanPhone, email.trim(), resolvedRoleId, photoPath]
+        : [activeBusinessId, linkedUserId, name.trim(), cleanPhone, email.trim(), resolvedRoleId, photoPath];
 
       const insertRes = await pool.query(insertQuery, insertParams);
       m = insertRes.rows[0];
@@ -246,7 +281,11 @@ export async function createTeamMemberHandler(req: FastifyRequest, reply: Fastif
         roleId: m.role_id,
         roleName: finalRoleName,
         isActive: m.is_active === 1 || m.is_active === true,
+        inviteStatus: m.invite_status || 'pending',
+        isOnline: m.is_online === 1 || m.is_online === true,
         photoPath: m.photo_url,
+        lastLoginTime: m.last_login_at || null,
+        lastLogoutTime: m.last_logout_at || null,
         createdAt: m.created_at
       }
     });
@@ -329,7 +368,11 @@ export async function updateTeamMemberHandler(req: FastifyRequest, reply: Fastif
         roleId: m.role_id,
         roleName: finalRoleName,
         isActive: m.is_active === 1 || m.is_active === true,
+        inviteStatus: m.invite_status || 'pending',
+        isOnline: m.is_online === 1 || m.is_online === true,
         photoPath: m.photo_url,
+        lastLoginTime: m.last_login_at || null,
+        lastLogoutTime: m.last_logout_at || null,
         createdAt: m.created_at
       }
     });
@@ -628,5 +671,139 @@ export async function getActivityLogsHandler(req: FastifyRequest, reply: Fastify
     });
   } catch (error: any) {
     return reply.status(500).send({ success: false, message: error?.message || 'Failed to fetch activity logs.' });
+  }
+}
+
+export async function respondToInvitationHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const user = (req as any).user;
+    const { id } = req.params as { id: string };
+    const { action, deviceInfo = '' } = (req.body as { action?: string; deviceInfo?: string }) || {};
+    const normalizedAction = (action || '').trim().toLowerCase();
+
+    if (normalizedAction !== 'accept' && normalizedAction !== 'reject') {
+      return reply.status(400).send({ success: false, message: 'Action must be "accept" or "reject".' });
+    }
+
+    const pool = getDbPool();
+    await ensureTeamPresenceSchema(pool);
+
+    const cleanPhone = (user?.phone || '').replace(/\D/g, '').slice(-10);
+    const cleanEmail = (user?.email || '').trim().toLowerCase();
+
+    const tmRes = await pool.query(
+      `SELECT * FROM team_members
+       WHERE id = $1 AND (
+         user_id = $2
+         OR ($3 <> '' AND (phone = $3 OR phone = $4 OR RIGHT(phone, 10) = $3))
+         OR ($5 <> '' AND LOWER(email) = $5)
+       )
+       LIMIT 1`,
+      [id, user.userId, cleanPhone, `+91${cleanPhone}`, cleanEmail]
+    );
+
+    if (tmRes.rows.length === 0) {
+      return reply.status(404).send({ success: false, message: 'Invitation not found or access denied.' });
+    }
+
+    const tm = tmRes.rows[0];
+    if (normalizedAction === 'accept') {
+      await pool.query(
+        `UPDATE team_members
+         SET invite_status = 'accepted',
+             is_active = 1,
+             is_online = 1,
+             last_login_at = CURRENT_TIMESTAMP,
+             user_id = COALESCE(user_id, $1)
+         WHERE id = $2`,
+        [user.userId, tm.id]
+      );
+
+      await pool.query(
+        `INSERT INTO team_member_sessions (business_id, team_member_id, user_id, event_type, device_info)
+         VALUES ($1, $2, $3, 'LOGIN', $4)`,
+        [tm.business_id, tm.id, user.userId, deviceInfo || 'Accepted business invite']
+      );
+
+      await pool.query(
+        `INSERT INTO activity_logs (business_id, user_id, member_id, member_name, activity_type, title, subtitle)
+         VALUES ($1, $2, $3, $4, 'team_management', 'Invitation Accepted', $5)`,
+        [tm.business_id, user.userId, tm.id, tm.name, `${tm.name} accepted the business invitation.`]
+      );
+
+      return reply.send({ success: true, inviteStatus: 'accepted', message: 'Invitation accepted.' });
+    } else {
+      await pool.query(
+        `UPDATE team_members
+         SET invite_status = 'rejected',
+             is_active = 0,
+             is_online = 0,
+             user_id = COALESCE(user_id, $1)
+         WHERE id = $2`,
+        [user.userId, tm.id]
+      );
+
+      await pool.query(
+        `INSERT INTO activity_logs (business_id, user_id, member_id, member_name, activity_type, title, subtitle)
+         VALUES ($1, $2, $3, $4, 'team_management', 'Invitation Rejected', $5)`,
+        [tm.business_id, user.userId, tm.id, tm.name, `${tm.name} declined the business invitation.`]
+      );
+
+      return reply.send({ success: true, inviteStatus: 'rejected', message: 'Invitation rejected.' });
+    }
+  } catch (error: any) {
+    console.error('Respond To Invitation Error:', error);
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to update invitation.' });
+  }
+}
+
+export async function getMemberSessionsHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const { memberId } = req.params as { memberId: string };
+    const pool = getDbPool();
+    await ensureTeamPresenceSchema(pool);
+
+    const tmRes = await pool.query(
+      `SELECT id, name, invite_status, is_online, last_login_at, last_logout_at
+       FROM team_members
+       WHERE id = $1
+       LIMIT 1`,
+      [memberId]
+    );
+
+    if (tmRes.rows.length === 0) {
+      return reply.send({ success: true, sessions: [], member: null });
+    }
+
+    const tm = tmRes.rows[0];
+    const sessRes = await pool.query(
+      `SELECT id, event_type, device_info, created_at
+       FROM team_member_sessions
+       WHERE team_member_id = $1
+       ORDER BY created_at DESC
+       LIMIT 100`,
+      [tm.id]
+    );
+
+    return reply.send({
+      success: true,
+      member: {
+        id: tm.id,
+        name: tm.name,
+        inviteStatus: tm.invite_status || 'pending',
+        isOnline: tm.is_online === 1 || tm.is_online === true,
+        lastLoginTime: tm.last_login_at || null,
+        lastLogoutTime: tm.last_logout_at || null,
+      },
+      sessions: sessRes.rows.map((s: any) => ({
+        id: s.id,
+        eventType: s.event_type,
+        deviceInfo: s.device_info || '',
+        createdAt: s.created_at,
+      })),
+    });
+  } catch (error: any) {
+    console.error('Get Member Sessions Error:', error);
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to fetch login/logout sessions.' });
   }
 }

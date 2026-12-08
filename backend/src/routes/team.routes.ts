@@ -5,7 +5,9 @@ import {
   updateTeamMemberHandler,
   toggleMemberStatusHandler,
   deleteTeamMemberHandler,
-  getActivityLogsHandler
+  getActivityLogsHandler,
+  respondToInvitationHandler,
+  getMemberSessionsHandler
 } from '../controllers/team.controller.js';
 import { verifyBusinessAccess } from '../middleware/rbac.middleware.js';
 
@@ -89,4 +91,15 @@ export async function teamRoutes(fastify: FastifyInstance) {
       if (!access) return reply;
     }
   }, getActivityLogsHandler);
+
+  // Team member responds to their own business invitation (Accept / Reject)
+  fastify.post('/invitations/:id/respond', respondToInvitationHandler);
+
+  // Real login/logout session history for a team member
+  fastify.get('/:memberId/sessions', {
+    preHandler: async (req, reply) => {
+      const access = await verifyBusinessAccess(req, reply);
+      if (!access) return reply;
+    }
+  }, getMemberSessionsHandler);
 }

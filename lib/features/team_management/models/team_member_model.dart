@@ -86,8 +86,11 @@ class TeamMemberModel {
   final String roleId;
   final String roleName;
   final bool isActive;
+  final String inviteStatus; // 'pending' (Request Sent), 'accepted', 'rejected'
+  final bool isOnline;
   final String? photoPath;
   final DateTime? lastLoginTime;
+  final DateTime? lastLogoutTime;
   final DateTime createdAt;
 
   TeamMemberModel({
@@ -98,8 +101,11 @@ class TeamMemberModel {
     required this.roleId,
     required this.roleName,
     this.isActive = true,
+    this.inviteStatus = 'pending',
+    this.isOnline = false,
     this.photoPath,
     this.lastLoginTime,
+    this.lastLogoutTime,
     required this.createdAt,
   });
 
@@ -112,8 +118,11 @@ class TeamMemberModel {
       'roleId': roleId,
       'roleName': roleName,
       'isActive': isActive ? 1 : 0,
+      'inviteStatus': inviteStatus,
+      'isOnline': isOnline ? 1 : 0,
       'photoPath': photoPath,
       'lastLoginTime': lastLoginTime?.toIso8601String(),
+      'lastLogoutTime': lastLogoutTime?.toIso8601String(),
       'createdAt': createdAt.toIso8601String(),
     };
   }
@@ -139,10 +148,15 @@ class TeamMemberModel {
       roleId: map['roleId']?.toString() ?? map['role_id']?.toString() ?? '',
       roleName: map['roleName']?.toString() ?? map['role_name']?.toString() ?? 'Staff',
       isActive: _parseBool(map['isActive'] ?? map['is_active']),
+      inviteStatus: (map['inviteStatus'] ?? map['invite_status'] ?? 'pending').toString(),
+      isOnline: _parseBool(map['isOnline'] ?? map['is_online'], defaultValue: false),
       photoPath: (map['photoPath'] ?? map['photo_url'])?.toString(),
       lastLoginTime: map['lastLoginTime'] != null
           ? DateTime.tryParse(map['lastLoginTime'].toString())
           : (map['last_login_at'] != null ? DateTime.tryParse(map['last_login_at'].toString()) : null),
+      lastLogoutTime: map['lastLogoutTime'] != null
+          ? DateTime.tryParse(map['lastLogoutTime'].toString())
+          : (map['last_logout_at'] != null ? DateTime.tryParse(map['last_logout_at'].toString()) : null),
       createdAt: DateTime.tryParse(map['createdAt']?.toString() ?? map['created_at']?.toString() ?? '') ?? DateTime.now(),
     );
   }
@@ -160,8 +174,11 @@ class TeamMemberModel {
     String? roleId,
     String? roleName,
     bool? isActive,
+    String? inviteStatus,
+    bool? isOnline,
     String? photoPath,
     DateTime? lastLoginTime,
+    DateTime? lastLogoutTime,
   }) {
     return TeamMemberModel(
       id: id,
@@ -171,8 +188,11 @@ class TeamMemberModel {
       roleId: roleId ?? this.roleId,
       roleName: roleName ?? this.roleName,
       isActive: isActive ?? this.isActive,
+      inviteStatus: inviteStatus ?? this.inviteStatus,
+      isOnline: isOnline ?? this.isOnline,
       photoPath: photoPath ?? this.photoPath,
       lastLoginTime: lastLoginTime ?? this.lastLoginTime,
+      lastLogoutTime: lastLogoutTime ?? this.lastLogoutTime,
       createdAt: createdAt,
     );
   }

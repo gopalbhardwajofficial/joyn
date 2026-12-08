@@ -191,7 +191,8 @@ export async function getMyBusinessesHandler(req: FastifyRequest, reply: Fastify
     let memberRes;
     if (cleanPhone.length >= 10 && cleanEmail) {
       memberRes = await pool.query(
-        `SELECT b.*, tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
+        `SELECT b.*, tm.id as team_member_id, COALESCE(tm.invite_status, 'accepted') as invite_status,
+                tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
                 COALESCE(r.access_sales, 1) as access_sales,
                 COALESCE(r.access_purchase, 1) as access_purchase,
                 COALESCE(r.access_inventory, 1) as access_inventory,
@@ -201,13 +202,15 @@ export async function getMyBusinessesHandler(req: FastifyRequest, reply: Fastify
          FROM team_members tm
          JOIN business_profile b ON tm.business_id = b.id
          LEFT JOIN roles r ON tm.role_id = r.id
-         WHERE (tm.user_id = $1 OR tm.phone = $2 OR tm.phone = $3 OR RIGHT(tm.phone, 10) = $2 OR LOWER(tm.email) = $4) AND tm.is_active = 1
+         WHERE (tm.user_id = $1 OR tm.phone = $2 OR tm.phone = $3 OR RIGHT(tm.phone, 10) = $2 OR LOWER(tm.email) = $4)
+           AND tm.is_active = 1 AND COALESCE(tm.invite_status, 'pending') <> 'rejected'
          ORDER BY tm.created_at DESC`,
         [user.userId, cleanPhone, `+91${cleanPhone}`, cleanEmail]
       );
     } else if (cleanPhone.length >= 10) {
       memberRes = await pool.query(
-        `SELECT b.*, tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
+        `SELECT b.*, tm.id as team_member_id, COALESCE(tm.invite_status, 'accepted') as invite_status,
+                tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
                 COALESCE(r.access_sales, 1) as access_sales,
                 COALESCE(r.access_purchase, 1) as access_purchase,
                 COALESCE(r.access_inventory, 1) as access_inventory,
@@ -217,13 +220,15 @@ export async function getMyBusinessesHandler(req: FastifyRequest, reply: Fastify
          FROM team_members tm
          JOIN business_profile b ON tm.business_id = b.id
          LEFT JOIN roles r ON tm.role_id = r.id
-         WHERE (tm.user_id = $1 OR tm.phone = $2 OR tm.phone = $3 OR RIGHT(tm.phone, 10) = $2) AND tm.is_active = 1
+         WHERE (tm.user_id = $1 OR tm.phone = $2 OR tm.phone = $3 OR RIGHT(tm.phone, 10) = $2)
+           AND tm.is_active = 1 AND COALESCE(tm.invite_status, 'pending') <> 'rejected'
          ORDER BY tm.created_at DESC`,
         [user.userId, cleanPhone, `+91${cleanPhone}`]
       );
     } else if (cleanEmail) {
       memberRes = await pool.query(
-        `SELECT b.*, tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
+        `SELECT b.*, tm.id as team_member_id, COALESCE(tm.invite_status, 'accepted') as invite_status,
+                tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
                 COALESCE(r.access_sales, 1) as access_sales,
                 COALESCE(r.access_purchase, 1) as access_purchase,
                 COALESCE(r.access_inventory, 1) as access_inventory,
@@ -233,13 +238,15 @@ export async function getMyBusinessesHandler(req: FastifyRequest, reply: Fastify
          FROM team_members tm
          JOIN business_profile b ON tm.business_id = b.id
          LEFT JOIN roles r ON tm.role_id = r.id
-         WHERE (tm.user_id = $1 OR LOWER(tm.email) = $2) AND tm.is_active = 1
+         WHERE (tm.user_id = $1 OR LOWER(tm.email) = $2)
+           AND tm.is_active = 1 AND COALESCE(tm.invite_status, 'pending') <> 'rejected'
          ORDER BY tm.created_at DESC`,
         [user.userId, cleanEmail]
       );
     } else {
       memberRes = await pool.query(
-        `SELECT b.*, tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
+        `SELECT b.*, tm.id as team_member_id, COALESCE(tm.invite_status, 'accepted') as invite_status,
+                tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
                 COALESCE(r.access_sales, 1) as access_sales,
                 COALESCE(r.access_purchase, 1) as access_purchase,
                 COALESCE(r.access_inventory, 1) as access_inventory,
@@ -249,7 +256,7 @@ export async function getMyBusinessesHandler(req: FastifyRequest, reply: Fastify
          FROM team_members tm
          JOIN business_profile b ON tm.business_id = b.id
          LEFT JOIN roles r ON tm.role_id = r.id
-         WHERE tm.user_id = $1 AND tm.is_active = 1
+         WHERE tm.user_id = $1 AND tm.is_active = 1 AND COALESCE(tm.invite_status, 'pending') <> 'rejected'
          ORDER BY tm.created_at DESC`,
         [user.userId]
       );
@@ -277,6 +284,8 @@ export async function getMyBusinessesHandler(req: FastifyRequest, reply: Fastify
         state: b.state,
         userRole: b.user_role || (b.is_owner ? 'Owner' : 'Staff'),
         isOwner: b.is_owner === true,
+        teamMemberId: b.is_owner ? null : (b.team_member_id || null),
+        inviteStatus: b.is_owner ? 'accepted' : (b.invite_status || 'pending'),
         permissions: b.is_owner ? {
           accessSales: true,
           accessPurchase: true,

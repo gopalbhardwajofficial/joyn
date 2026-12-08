@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 8,
+      version: 9,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onDowngrade: onDatabaseDowngradeDelete,
@@ -57,8 +57,11 @@ class DatabaseHelper {
         roleId TEXT,
         roleName TEXT,
         isActive INTEGER DEFAULT 1,
+        inviteStatus TEXT DEFAULT 'pending',
+        isOnline INTEGER DEFAULT 0,
         photoPath TEXT,
         lastLoginTime TEXT,
+        lastLogoutTime TEXT,
         createdAt TEXT,
         FOREIGN KEY (roleId) REFERENCES roles (id)
       )
@@ -332,6 +335,12 @@ class DatabaseHelper {
 
     if (oldVersion < 8) {
       await _tryAlter(db, "ALTER TABLE items ADD COLUMN sku TEXT DEFAULT ''");
+    }
+
+    if (oldVersion < 9) {
+      await _tryAlter(db, "ALTER TABLE team_members ADD COLUMN inviteStatus TEXT DEFAULT 'pending'");
+      await _tryAlter(db, "ALTER TABLE team_members ADD COLUMN isOnline INTEGER DEFAULT 0");
+      await _tryAlter(db, "ALTER TABLE team_members ADD COLUMN lastLogoutTime TEXT");
     }
   }
 

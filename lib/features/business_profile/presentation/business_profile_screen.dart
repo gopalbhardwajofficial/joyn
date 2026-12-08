@@ -1000,6 +1000,42 @@ class _BusinessProfileScreenState
     _teamMemberRepository.toggleMemberActive(member.id, newStatus);
   }
 
+  Future<void> _confirmDeleteMember(TeamMemberModel member) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Delete Team Member?',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          'Are you sure you want to delete "${member.name}" from your team?',
+          style: JoynTypography.bodyMedium.copyWith(color: JoynColors.secondaryText),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: JoynColors.error,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      _deleteMember(member.id);
+    }
+  }
+
   void _deleteMember(String id) {
     setState(() {
       _teamMembers.removeWhere((m) => m.id == id);
@@ -2128,7 +2164,11 @@ class _BusinessProfileScreenState
                         width: 13,
                         height: 13,
                         decoration: BoxDecoration(
-                          color: member.isActive ? JoynColors.success : const Color(0xFFF59E0B),
+                          color: member.inviteStatus == 'accepted'
+                              ? (member.isOnline ? JoynColors.success : Colors.grey)
+                              : (member.inviteStatus == 'rejected'
+                                  ? JoynColors.error
+                                  : const Color(0xFFF59E0B)),
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 2),
                         ),
@@ -2175,24 +2215,69 @@ class _BusinessProfileScreenState
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            member.isActive ? 'Active' : 'Invited',
-                            style: JoynTypography.caption.copyWith(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: member.isActive ? JoynColors.success : const Color(0xFFF59E0B),
+                          if (member.inviteStatus == 'accepted') ...[
+                            Text(
+                              'Accepted',
+                              style: JoynTypography.caption.copyWith(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: JoynColors.success,
+                              ),
                             ),
-                          ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: member.isOnline
+                                    ? JoynColors.success.withValues(alpha: 0.12)
+                                    : Colors.grey.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: member.isOnline ? JoynColors.success : Colors.grey,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    member.isOnline ? 'Online' : 'Offline',
+                                    style: JoynTypography.caption.copyWith(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: member.isOnline ? JoynColors.success : Colors.grey.shade700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ] else if (member.inviteStatus == 'rejected')
+                            Text(
+                              'Rejected',
+                              style: JoynTypography.caption.copyWith(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: JoynColors.error,
+                              ),
+                            )
+                          else
+                            Text(
+                              'Request Sent',
+                              style: JoynTypography.caption.copyWith(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFFF59E0B),
+                              ),
+                            ),
                         ],
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(width: 4),
-                _buildTileActionButton(
-                  icon: member.isActive ? Icons.check_circle_outline_rounded : Icons.block_rounded,
-                  color: member.isActive ? JoynColors.success : JoynColors.secondaryText,
-                  onTap: () => _toggleMemberActive(member),
                 ),
                 const SizedBox(width: 6),
                 _buildTileActionButton(
@@ -2204,7 +2289,7 @@ class _BusinessProfileScreenState
                 _buildTileActionButton(
                   icon: Icons.delete_outline_rounded,
                   color: JoynColors.error,
-                  onTap: () => _deleteMember(member.id),
+                  onTap: () => _confirmDeleteMember(member),
                 ),
               ],
             ),
