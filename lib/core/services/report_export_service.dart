@@ -60,6 +60,47 @@ class ReportExportService {
     ];
   }
 
+  static pw.Font? _cachedRegularFont;
+  static pw.Font? _cachedBoldFont;
+
+  static Future<({pw.ThemeData? theme, bool hasUnicodeFont})> _loadPdfTheme() async {
+    try {
+      _cachedRegularFont ??= await PdfGoogleFonts.notoSansRegular().timeout(const Duration(seconds: 4));
+      _cachedBoldFont ??= await PdfGoogleFonts.notoSansBold().timeout(const Duration(seconds: 4));
+      return (
+        theme: pw.ThemeData.withFont(
+          base: _cachedRegularFont!,
+          bold: _cachedBoldFont!,
+        ),
+        hasUnicodeFont: true,
+      );
+    } catch (_) {
+      return (theme: null, hasUnicodeFont: false);
+    }
+  }
+
+  /// Normalizes characters so built-in PDF fonts never render tofu/box (□) glyphs.
+  static String _pdfText(String input, {required bool hasUnicodeFont}) {
+    if (hasUnicodeFont) {
+      // Strip control characters or unsupported emoji/non-BMP glyphs that NotoSans lacks.
+      return input.replaceAll(RegExp(r'[\u{10000}-\u{10FFFF}]', unicode: true), '').trim();
+    }
+    var out = input
+        .replaceAll('₹', 'Rs. ')
+        .replaceAll('•', '|')
+        .replaceAll('—', '-')
+        .replaceAll('–', '-')
+        .replaceAll('’', "'")
+        .replaceAll('‘', "'")
+        .replaceAll('“', '"')
+        .replaceAll('”', '"')
+        .replaceAll('→', '->')
+        .replaceAll('…', '...');
+    // Remove any remaining non-Latin1 character (> 0x00FF) that Helvetica cannot render.
+    out = out.replaceAll(RegExp(r'[^\x00-\xFF]'), '');
+    return out;
+  }
+
   /// Builds a publication-grade, legally formatted PDF document with JOYN watermark.
   static Future<pw.Document> generateReportPdf({
     required String title,
@@ -70,24 +111,36 @@ class ReportExportService {
     required List<List<String>> tableRows,
     Map<int, pw.Alignment>? cellAlignments,
   }) async {
+    final fontSetup = await _loadPdfTheme();
+    final hasUnicode = fontSetup.hasUnicodeFont;
+    String t(String s) => _pdfText(s, hasUnicodeFont: hasUnicode);
+
     final doc = pw.Document(
-      title: title,
-      author: businessName ?? 'JOYN ERP & Billing',
+      title: t(title),
+      author: t(businessName ?? 'JOYN ERP & Billing'),
       creator: 'JOYN ERP & Billing',
+      theme: fontSetup.theme,
     );
 
-    final safeHeaders = tableHeaders.isEmpty ? <String>['Details'] : tableHeaders;
+    final safeHeaders = (tableHeaders.isEmpty ? <String>['Details'] : tableHeaders)
+        .map(t)
+        .toList();
     final safeRows = tableRows.isEmpty
         ? <List<String>>[
             List<String>.filled(safeHeaders.length, '-'),
           ]
-        : tableRows;
+        : tableRows.map((row) => row.map(t).toList()).toList();
+    final safeBusiness = t(businessName ?? 'JOYN Merchant');
+    final safeTitle = t(title);
+    final safePeriod = t(periodLabel);
+    final safeSummary = summaryStats?.map((k, v) => MapEntry(t(k), t(v)));
 
     doc.addPage(
       pw.MultiPage(
         pageTheme: pw.PageTheme(
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(24),
+          theme: fontSetup.theme,
           buildBackground: (context) => pw.FullPage(
             ignoreMargins: true,
             child: pw.Center(
@@ -136,7 +189,7 @@ class ReportExportService {
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
                         pw.Text(
-                          businessName ?? 'JOYN Merchant',
+                          safeBusiness,
                           style: pw.TextStyle(
                             fontSize: 14,
                             fontWeight: pw.FontWeight.bold,
@@ -145,7 +198,7 @@ class ReportExportService {
                         ),
                         pw.SizedBox(height: 2),
                         pw.Text(
-                          title,
+                          safeTitle,
                           style: pw.TextStyle(
                             fontSize: 17,
                             fontWeight: pw.FontWeight.bold,
@@ -165,7 +218,7 @@ class ReportExportService {
                           borderRadius: pw.BorderRadius.circular(5),
                         ),
                         child: pw.Text(
-                          periodLabel,
+                          safePeriod,
                           style: pw.TextStyle(
                             fontSize: 9.5,
                             fontWeight: pw.FontWeight.bold,
@@ -185,7 +238,7 @@ class ReportExportService {
               pw.SizedBox(height: 8),
               pw.Divider(thickness: 1, color: PdfColors.grey400),
               pw.SizedBox(height: 8),
-              if (summaryStats != null && summaryStats.isNotEmpty) ...[
+              if (safeSummary != null && safeSummary.isNotEmpty) ...[
                 pw.Container(
                   padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   decoration: pw.BoxDecoration(
@@ -196,7 +249,7 @@ class ReportExportService {
                   child: pw.Wrap(
                     spacing: 18,
                     runSpacing: 6,
-                    children: summaryStats.entries.map((entry) {
+                    children: safeSummary.entries.map((entry) {
                       return pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
@@ -232,7 +285,7 @@ class ReportExportService {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    'System-generated statement • Watermark: JOYN ERP & Billing',
+                    t('System-generated statement • Watermark: JOYN ERP & Billing'),
                     style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey600),
                   ),
                   pw.Text(
