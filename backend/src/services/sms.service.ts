@@ -89,22 +89,21 @@ export async function sendFast2SmsWhatsAppTeamInvite(
   const cleanInviterName = (inviterName && inviterName.trim().length > 0 ? inviterName : cleanBizName).trim();
 
   try {
-    const payload = {
+    const params = {
       message_id: config.fast2sms.teamMessageId,
       phone_number_id: config.fast2sms.phoneNumberId,
       numbers: cleanPhone,
       variables_values: `${cleanMemberName}|${cleanRoleName}|${cleanInviterName}|${cleanBizName}`
     };
 
-    console.log(`Sending Fast2SMS WhatsApp invite to ${cleanPhone}...`, payload);
+    console.log(`Sending Fast2SMS WhatsApp invite (GET) to ${cleanPhone}...`, params);
 
-    const response = await axios.post(
+    const response = await axios.get(
       'https://www.fast2sms.com/dev/whatsapp',
-      payload,
       {
+        params,
         headers: {
-          'Authorization': config.fast2sms.apiKey,
-          'Content-Type': 'application/json'
+          'Authorization': config.fast2sms.apiKey
         },
         timeout: 10000
       }
