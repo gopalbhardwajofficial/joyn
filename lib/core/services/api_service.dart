@@ -1672,6 +1672,86 @@ class ApiService {
     }
   }
 
+  static Future<Map<String, dynamic>> _fetchReportEndpoint(
+    String path, {
+    String? startDate,
+    String? endDate,
+    Map<String, String>? extraParams,
+    String? businessId,
+  }) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final queryParams = <String, String>{};
+      if (startDate != null && startDate.isNotEmpty) queryParams['startDate'] = startDate;
+      if (endDate != null && endDate.isNotEmpty) queryParams['endDate'] = endDate;
+      if (extraParams != null) queryParams.addAll(extraParams);
+
+      final uri = Uri.parse('$baseUrl/reports/$path').replace(
+        queryParameters: queryParams.isEmpty ? null : queryParams,
+      );
+      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  static Future<Map<String, dynamic>> getStockSummaryReport({
+    String? startDate,
+    String? endDate,
+    String? businessId,
+  }) =>
+      _fetchReportEndpoint('stock-summary', startDate: startDate, endDate: endDate, businessId: businessId);
+
+  static Future<Map<String, dynamic>> getStockMovementsReport({
+    String? startDate,
+    String? endDate,
+    String? businessId,
+  }) =>
+      _fetchReportEndpoint('stock-movements', startDate: startDate, endDate: endDate, businessId: businessId);
+
+  static Future<Map<String, dynamic>> getGstTransactionsReport({
+    String? startDate,
+    String? endDate,
+    String? businessId,
+  }) =>
+      _fetchReportEndpoint('gst/transactions', startDate: startDate, endDate: endDate, businessId: businessId);
+
+  static Future<Map<String, dynamic>> getTdsTcsReport({
+    String? startDate,
+    String? endDate,
+    String? businessId,
+  }) =>
+      _fetchReportEndpoint('taxes/tds-tcs', startDate: startDate, endDate: endDate, businessId: businessId);
+
+  static Future<Map<String, dynamic>> getBankStatementReport({
+    String? startDate,
+    String? endDate,
+    String? mode,
+    String? businessId,
+  }) =>
+      _fetchReportEndpoint(
+        'bank-statement',
+        startDate: startDate,
+        endDate: endDate,
+        extraParams: mode != null && mode.isNotEmpty ? {'mode': mode} : null,
+        businessId: businessId,
+      );
+
+  static Future<Map<String, dynamic>> getDiscountReport({
+    String? startDate,
+    String? endDate,
+    String? businessId,
+  }) =>
+      _fetchReportEndpoint('discounts', startDate: startDate, endDate: endDate, businessId: businessId);
+
+  static Future<Map<String, dynamic>> getOrdersSummaryReport({
+    String? startDate,
+    String? endDate,
+    String? businessId,
+  }) =>
+      _fetchReportEndpoint('orders-summary', startDate: startDate, endDate: endDate, businessId: businessId);
+
   /// Phase 10: List Expenses
   static Future<Map<String, dynamic>> getExpenses({
     String? category,

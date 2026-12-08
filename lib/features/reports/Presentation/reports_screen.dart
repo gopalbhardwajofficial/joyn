@@ -22,24 +22,14 @@ import 'gst/gstr2_report_screen.dart';
 import 'gst/gstr3b_report_screen.dart';
 import 'gst/gstr9_report_screen.dart';
 import 'gst/hsn_summary_screen.dart';
+import 'gst/extra_gst_tax_reports_screen.dart';
+import 'stock/item_stock_reports_screen.dart';
+import 'business/business_status_reports_screen.dart';
+import 'orders/order_reports_screen.dart';
 import 'expenses/manage_expenses_screen.dart';
 import 'overview_screen.dart';
 
 const Color _crownBg = Color(0xFFB39DDB);
-
-void _openReport(BuildContext context, String title) {
-  HapticFeedback.lightImpact();
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text('Open: $title'),
-      duration: const Duration(milliseconds: 700),
-      behavior: SnackBarBehavior.floating,
-      margin: const EdgeInsets.all(16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      backgroundColor: JoynColors.primary,
-    ),
-  );
-}
 
 // ═══════════════════════════════════════════════════════════════
 //  MODELS
@@ -138,12 +128,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Gstr2ReportScreen()))),
         ReportItem('GSTR-3B', subtitle: 'Monthly summary return',
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Gstr3bReportScreen()))),
-        ReportItem('GST Transaction Report', subtitle: 'All GST transactions', onTap: () => _openReport(context, 'GST Transaction report')),
+        ReportItem('GST Transaction Report', subtitle: 'All GST transactions',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraGstTaxReportScreen(reportType: ExtraTaxReportType.gstTransaction)))),
         ReportItem('GSTR-9', subtitle: 'Annual return',
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Gstr9ReportScreen()))),
         ReportItem('Sale Summary by HSN', subtitle: 'HSN-wise sale breakup',
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HsnSummaryScreen()))),
-        ReportItem('SAC Report', subtitle: 'Service accounting codes', onTap: () => _openReport(context, 'SAC Report')),
+        ReportItem('SAC Report', subtitle: 'Service accounting codes',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraGstTaxReportScreen(reportType: ExtraTaxReportType.sacReport)))),
       ],
     ),
     ReportSection(
@@ -151,17 +143,28 @@ class _ReportsScreenState extends State<ReportsScreen> {
       subtitle: 'Inventory intelligence',
       icon: Icons.inventory_2_rounded,
       items: [
-        ReportItem('Stock Summary Report', subtitle: 'Current stock levels', onTap: () => _openReport(context, 'Stock Summary Report')),
-        ReportItem('Item Report by Party', subtitle: 'Item movement per party', onTap: () => _openReport(context, 'Item Report by Party')),
-        ReportItem('Item Wise Profit & Loss', subtitle: 'Item-level margins', onTap: () => _openReport(context, 'Item Wise Profit & Loss')),
-        ReportItem('Low Stock Summary Report', subtitle: 'Reorder alerts', onTap: () => _openReport(context, 'Low Stock Summary Report')),
-        ReportItem('Item Detail Report', subtitle: 'Detailed item info', onTap: () => _openReport(context, 'Item Detail Report')),
-        ReportItem('Stock Detail Report', subtitle: 'Detailed stock history', onTap: () => _openReport(context, 'Stock Detail Report')),
-        ReportItem('Sale/Purchase By Item Category', subtitle: 'Category performance', onTap: () => _openReport(context, 'Sale/Purchase By Item Category')),
-        ReportItem('Stock Summary By Item Category', subtitle: 'Category stock levels', onTap: () => _openReport(context, 'Stock summary By Item Category')),
-        ReportItem('Item Batch Report', subtitle: 'Batch-wise inventory'),
-        ReportItem('Item Serial Report', subtitle: 'Serial number tracking'),
-        ReportItem('Item Wise Discount', subtitle: 'Discount by item', onTap: () => _openReport(context, 'Item Wise Discount')),
+        ReportItem('Stock Summary Report', subtitle: 'Current stock levels',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemStockReportScreen(reportType: ItemStockReportType.stockSummary)))),
+        ReportItem('Item Report by Party', subtitle: 'Item movement per party',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemStockReportScreen(reportType: ItemStockReportType.itemByParty)))),
+        ReportItem('Item Wise Profit & Loss', subtitle: 'Item-level margins',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemStockReportScreen(reportType: ItemStockReportType.itemWiseProfitLoss)))),
+        ReportItem('Low Stock Summary Report', subtitle: 'Reorder alerts',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemStockReportScreen(reportType: ItemStockReportType.lowStockSummary)))),
+        ReportItem('Item Detail Report', subtitle: 'Detailed item info',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemStockReportScreen(reportType: ItemStockReportType.itemDetail)))),
+        ReportItem('Stock Detail Report', subtitle: 'Detailed stock history',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemStockReportScreen(reportType: ItemStockReportType.stockDetail)))),
+        ReportItem('Sale/Purchase By Item Category', subtitle: 'Category performance',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemStockReportScreen(reportType: ItemStockReportType.salePurchaseByCategory)))),
+        ReportItem('Stock Summary By Item Category', subtitle: 'Category stock levels',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemStockReportScreen(reportType: ItemStockReportType.stockSummaryByCategory)))),
+        ReportItem('Item Batch Report', subtitle: 'Batch-wise inventory',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemStockReportScreen(reportType: ItemStockReportType.itemBatch)))),
+        ReportItem('Item Serial Report', subtitle: 'Serial number tracking',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemStockReportScreen(reportType: ItemStockReportType.itemSerial)))),
+        ReportItem('Item Wise Discount', subtitle: 'Discount by item',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ItemStockReportScreen(reportType: ItemStockReportType.itemWiseDiscount)))),
       ],
     ),
     ReportSection(
@@ -169,8 +172,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
       subtitle: 'Banking & discount overview',
       icon: Icons.trending_up_rounded,
       items: [
-        ReportItem('Bank Statement', subtitle: 'Account transactions', onTap: () => _openReport(context, 'Bank Statement')),
-        ReportItem('Discount Report', subtitle: 'All discounts given', onTap: () => _openReport(context, 'Discount Report')),
+        ReportItem('Bank Statement', subtitle: 'Account transactions',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BusinessStatusReportScreen(reportType: BusinessStatusReportType.bankStatement)))),
+        ReportItem('Discount Report', subtitle: 'All discounts given',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BusinessStatusReportScreen(reportType: BusinessStatusReportType.discountReport)))),
       ],
     ),
     ReportSection(
@@ -178,12 +183,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
       subtitle: 'TDS, TCS & tax summaries',
       icon: Icons.gavel_rounded,
       items: [
-        ReportItem('GST Report', subtitle: 'Consolidated GST view', onTap: () => _openReport(context, 'GST Report')),
-        ReportItem('GST Rate Report', subtitle: 'Rate-wise breakup', onTap: () => _openReport(context, 'GST Rate Report')),
-        ReportItem('Form No. 27EQ', subtitle: 'TCS quarterly statement', onTap: () => _openReport(context, 'Form No. 27EQ')),
-        ReportItem('TCS Receivable', subtitle: 'Tax collected at source', onTap: () => _openReport(context, 'TCS Receivable')),
-        ReportItem('TDS Payable', subtitle: 'Tax payable at source', onTap: () => _openReport(context, 'TDS Payable')),
-        ReportItem('TDS Receivable', subtitle: 'TDS to be received', onTap: () => _openReport(context, 'TDS Receivable')),
+        ReportItem('GST Report', subtitle: 'Consolidated GST view',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraGstTaxReportScreen(reportType: ExtraTaxReportType.gstConsolidated)))),
+        ReportItem('GST Rate Report', subtitle: 'Rate-wise breakup',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraGstTaxReportScreen(reportType: ExtraTaxReportType.gstRateBreakup)))),
+        ReportItem('Form No. 27EQ', subtitle: 'TCS quarterly statement',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraGstTaxReportScreen(reportType: ExtraTaxReportType.form27Eq)))),
+        ReportItem('TCS Receivable', subtitle: 'Tax collected at source',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraGstTaxReportScreen(reportType: ExtraTaxReportType.tcsReceivable)))),
+        ReportItem('TDS Payable', subtitle: 'Tax payable at source',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraGstTaxReportScreen(reportType: ExtraTaxReportType.tdsPayable)))),
+        ReportItem('TDS Receivable', subtitle: 'TDS to be received',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExtraGstTaxReportScreen(reportType: ExtraTaxReportType.tdsReceivable)))),
       ],
     ),
     ReportSection(
@@ -204,8 +215,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
       subtitle: 'Order lifecycle tracking',
       icon: Icons.shopping_cart_rounded,
       items: [
-        ReportItem('Order Transaction Report', subtitle: 'All order transactions', onTap: () => _openReport(context, 'Sale/Purchase Order Transaction Report')),
-        ReportItem('Order Item Report', subtitle: 'Item-wise orders', onTap: () => _openReport(context, 'Sale/Purchase Order Item Report')),
+        ReportItem('Order Transaction Report', subtitle: 'All order transactions',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OrderSummaryReportScreen(reportType: OrderReportType.orderTransactions)))),
+        ReportItem('Order Item Report', subtitle: 'Item-wise orders',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OrderSummaryReportScreen(reportType: OrderReportType.orderItems)))),
       ],
     ),
     ReportSection(
@@ -226,7 +239,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
       subtitle: 'Borrowing & lending',
       icon: Icons.account_balance_wallet_rounded,
       items: [
-        ReportItem('Loan Statement', subtitle: 'Full loan ledger', onTap: () => _openReport(context, 'Loan Statement')),
+        ReportItem('Loan Statement', subtitle: 'Full loan ledger',
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BusinessStatusReportScreen(reportType: BusinessStatusReportType.loanStatement)))),
       ],
     ),
   ];
@@ -865,9 +879,7 @@ class _ReportRowState extends State<_ReportRow> {
               onTapDown: (_) => setState(() => _pressed = true),
               onTapUp: (_) => setState(() => _pressed = false),
               onTapCancel: () => setState(() => _pressed = false),
-              onTap: item.isPremium
-                  ? () => _openReport(context, '${item.title} (Premium)')
-                  : item.onTap,
+              onTap: item.onTap,
               splashColor: JoynColors.primary.withValues(alpha: 0.08),
               highlightColor: Colors.transparent,
               child: Padding(

@@ -2068,3 +2068,947 @@ export async function getAllTransactionsHandler(req: FastifyRequest, reply: Fast
   }
 }
 
+// Helper to parse items_json safely
+function parseItemsJson(raw: any): any[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function getDateWindow(query: any) {
+  const now = new Date();
+  const defaultEnd = now.toISOString().split('T')[0];
+  const defaultStart = new Date(now.getFullYear(), now.getMonth() >= 3 ? 3 : 3 - 12, 1)
+    .toISOString()
+    .split('T')[0];
+  return {
+    startStr: (query?.startDate as string) || defaultStart,
+    endStr: (query?.endDate as string) || defaultEnd,
+  };
+}
+
+// =====================================================================
+// 16. STOCK SUMMARY, LOW STOCK, CATEGORY STOCK, ITEM P&L & DISCOUNT
+// =====================================================================
+export async function getStockSummaryReportHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const pool = getDbPool();
+    const businessId = await resolveBusinessId(req);
+    if (!businessId) {
+      return reply.status(400).send({ success: false, message: 'Business ID is required.' });
+    }
+
+    const { startStr, endStr } = getDateWindow(req.query);
+
+    const [itemsRes, salesRes, purchasesRes] = await Promise.all([
+      pool.query(
+        `SELECT id, name, sku, barcode, unit, category, hsn_sac, location,
+                purchase_price, selling_price, tax_rate_percent, stock, min_stock_alert, item_code
+         FROM items
+         WHERE business_id = $1
+         ORDER BY name ASC`,
+        [businessId]
+      ),
+      pool.query(
+        `SELECT items_json, date
+         FROM sales_orders
+         WHERE business_id = $1 AND date >= $2 AND date <= $3`,
+        [businessId, startStr, endStr]
+      ),
+      pool.query(
+        `SELECT items_json, date
+         FROM purchase_orders
+         WHERE business_id = $1 AND date >= $2 AND date <= $3`,
+        [businessId, startStr, endStr]
+      ),
+    ]);
+
+    const itemStats: Record<string, {
+      soldQty: number;
+      salesRevenue: number;
+      purchasedQty: number;
+      purchaseCost: number;
+      discountGiven: number;
+    }> = {};
+
+    const getKey = (id: any, name: any) =>
+      (id && String(id).trim().length > 0) ? String(id).trim() : String(name || '').trim().toLowerCase();
+
+    for (const row of salesRes.rows) {
+      for (const li of parseItemsJson(row.items_json)) {
+        const qty = parseFloat(li.qty ?? li.quantity ?? 0) || 0;
+        const rate = parseFloat(li.price ?? li.rate ?? li.sellingPrice ?? 0) || 0;
+        const lineTotal = parseFloat(li.total ?? li.amount ?? (qty * rate)) || 0;
+        const disc = parseFloat(li.discountAmount ?? li.discount ?? 0) || 0;
+        const keyId = getKey(li.id || li.itemId, li.itemName || li.name);
+        const keyName = getKey(null, li.itemName || li.name);
+        for (const k of new Set([keyId, keyName].filter(Boolean))) {
+          itemStats[k] ??= { soldQty: 0, salesRevenue: 0, purchasedQty: 0, purchaseCost: 0, discountGiven: 0 };
+          itemStats[k].soldQty += qty;
+          itemStats[k].salesRevenue += lineTotal;
+          itemStats[k].discountGiven += disc;
+        }
+      }
+    }
+
+    for (const row of purchasesRes.rows) {
+      for (const li of parseItemsJson(row.items_json)) {
+        const qty = parseFloat(li.qty ?? li.quantity ?? 0) || 0;
+        const rate = parseFloat(li.price ?? li.rate ?? li.purchasePrice ?? 0) || 0;
+        const lineTotal = parseFloat(li.total ?? li.amount ?? (qty * rate)) || 0;
+        const keyId = getKey(li.id || li.itemId, li.itemName || li.name);
+        const keyName = getKey(null, li.itemName || li.name);
+        for (const k of new Set([keyId, keyName].filter(Boolean))) {
+          itemStats[k] ??= { soldQty: 0, salesRevenue: 0, purchasedQty: 0, purchaseCost: 0, discountGiven: 0 };
+          itemStats[k].purchasedQty += qty;
+          itemStats[k].purchaseCost += lineTotal;
+        }
+      }
+    }
+
+    const items = itemsRes.rows.map((it: any) => {
+      const stock = parseFloat(it.stock || 0);
+      const minStock = parseFloat(it.min_stock_alert || 5);
+      const pPrice = parseFloat(it.purchase_price || 0);
+      const sPrice = parseFloat(it.selling_price || 0);
+      const stats = itemStats[String(it.id)] || itemStats[String(it.name || '').trim().toLowerCase()] || {
+        soldQty: 0, salesRevenue: 0, purchasedQty: 0, purchaseCost: 0, discountGiven: 0,
+      };
+      const costOfGoodsSold = stats.soldQty * pPrice;
+      const grossProfit = stats.salesRevenue - costOfGoodsSold;
+      const marginPct = stats.salesRevenue > 0 ? (grossProfit / stats.salesRevenue) * 100 : 0;
+
+      return {
+        id: it.id,
+        name: it.name || 'Unnamed Item',
+        itemCode: it.item_code || '',
+        sku: it.sku || '',
+        barcode: it.barcode || '',
+        hsnSac: it.hsn_sac || '',
+        category: (it.category && String(it.category).trim()) ? String(it.category).trim() : 'Uncategorized',
+        unit: it.unit || 'Pcs',
+        location: it.location || '',
+        stock,
+        minStockAlert: minStock,
+        isLowStock: stock <= minStock,
+        deficitQty: stock < minStock ? (minStock - stock) : 0,
+        purchasePrice: pPrice,
+        sellingPrice: sPrice,
+        taxRatePercent: parseFloat(it.tax_rate_percent || 0),
+        stockValueAtCost: parseFloat((stock * pPrice).toFixed(2)),
+        stockValueAtSale: parseFloat((stock * sPrice).toFixed(2)),
+        soldQty: stats.soldQty,
+        salesRevenue: parseFloat(stats.salesRevenue.toFixed(2)),
+        purchasedQty: stats.purchasedQty,
+        purchaseCost: parseFloat(stats.purchaseCost.toFixed(2)),
+        discountGiven: parseFloat(stats.discountGiven.toFixed(2)),
+        grossProfit: parseFloat(grossProfit.toFixed(2)),
+        profitMarginPercent: parseFloat(marginPct.toFixed(2)),
+      };
+    });
+
+    const catMap: Record<string, any> = {};
+    for (const it of items) {
+      const cat = it.category;
+      catMap[cat] ??= {
+        category: cat,
+        itemCount: 0,
+        totalStock: 0,
+        lowStockCount: 0,
+        stockValueAtCost: 0,
+        stockValueAtSale: 0,
+        soldQty: 0,
+        salesRevenue: 0,
+        purchasedQty: 0,
+        purchaseCost: 0,
+        grossProfit: 0,
+      };
+      catMap[cat].itemCount += 1;
+      catMap[cat].totalStock += it.stock;
+      if (it.isLowStock) catMap[cat].lowStockCount += 1;
+      catMap[cat].stockValueAtCost += it.stockValueAtCost;
+      catMap[cat].stockValueAtSale += it.stockValueAtSale;
+      catMap[cat].soldQty += it.soldQty;
+      catMap[cat].salesRevenue += it.salesRevenue;
+      catMap[cat].purchasedQty += it.purchasedQty;
+      catMap[cat].purchaseCost += it.purchaseCost;
+      catMap[cat].grossProfit += it.grossProfit;
+    }
+
+    return reply.send({
+      success: true,
+      dateRange: { start: startStr, end: endStr },
+      summary: {
+        totalItems: items.length,
+        totalStockQty: items.reduce((s, i) => s + i.stock, 0),
+        lowStockItems: items.filter((i) => i.isLowStock).length,
+        outOfStockItems: items.filter((i) => i.stock <= 0).length,
+        totalStockValueAtCost: parseFloat(items.reduce((s, i) => s + i.stockValueAtCost, 0).toFixed(2)),
+        totalStockValueAtSale: parseFloat(items.reduce((s, i) => s + i.stockValueAtSale, 0).toFixed(2)),
+        totalSalesRevenue: parseFloat(items.reduce((s, i) => s + i.salesRevenue, 0).toFixed(2)),
+        totalGrossProfit: parseFloat(items.reduce((s, i) => s + i.grossProfit, 0).toFixed(2)),
+        totalDiscountGiven: parseFloat(items.reduce((s, i) => s + i.discountGiven, 0).toFixed(2)),
+      },
+      items,
+      categories: Object.values(catMap),
+    });
+  } catch (error: any) {
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to fetch stock summary report.' });
+  }
+}
+
+// =====================================================================
+// 17. STOCK MOVEMENTS, ITEM BY PARTY, BATCH & SERIAL REPORT
+// =====================================================================
+export async function getStockMovementsReportHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const pool = getDbPool();
+    const businessId = await resolveBusinessId(req);
+    if (!businessId) {
+      return reply.status(400).send({ success: false, message: 'Business ID is required.' });
+    }
+
+    const { startStr, endStr } = getDateWindow(req.query);
+
+    const [itemsRes, salesRes, purchasesRes] = await Promise.all([
+      pool.query(`SELECT id, name, category, hsn_sac, sku, barcode, item_code FROM items WHERE business_id = $1`, [businessId]),
+      pool.query(
+        `SELECT id, invoice_no, date, customer_name, party_id, items_json
+         FROM sales_orders
+         WHERE business_id = $1 AND date >= $2 AND date <= $3
+         ORDER BY date DESC, invoice_no DESC`,
+        [businessId, startStr, endStr]
+      ),
+      pool.query(
+        `SELECT id, order_no, date, party_name, party_id, items_json
+         FROM purchase_orders
+         WHERE business_id = $1 AND date >= $2 AND date <= $3
+         ORDER BY date DESC, order_no DESC`,
+        [businessId, startStr, endStr]
+      ),
+    ]);
+
+    const itemMeta: Record<string, any> = {};
+    for (const it of itemsRes.rows) {
+      itemMeta[String(it.id)] = it;
+      itemMeta[String(it.name || '').trim().toLowerCase()] = it;
+    }
+
+    const movements: any[] = [];
+    const partyItemMap: Record<string, any> = {};
+
+    const addMovement = (
+      type: 'Sale' | 'Purchase',
+      orderId: string,
+      orderNo: any,
+      date: any,
+      partyName: string,
+      li: any
+    ) => {
+      const name = String(li.itemName || li.name || 'Item').trim();
+      const meta = itemMeta[String(li.id || li.itemId || '')] || itemMeta[name.toLowerCase()] || {};
+      const qty = parseFloat(li.qty ?? li.quantity ?? 0) || 0;
+      const rate = parseFloat(li.price ?? li.rate ?? 0) || 0;
+      const lineTotal = parseFloat(li.total ?? li.amount ?? (qty * rate)) || 0;
+      const discount = parseFloat(li.discountAmount ?? li.discount ?? 0) || 0;
+      const taxAmount = parseFloat(li.taxAmount ?? 0) || 0;
+      const dateStr = date ? new Date(date).toISOString().split('T')[0] : startStr;
+
+      movements.push({
+        orderId,
+        type,
+        orderNo: orderNo || '',
+        date: dateStr,
+        partyName: partyName || (type === 'Sale' ? 'Cash Customer' : 'Vendor'),
+        itemId: meta.id || li.id || li.itemId || '',
+        itemName: name,
+        category: meta.category || li.category || 'Uncategorized',
+        hsnSac: meta.hsn_sac || li.hsnSac || li.hsn || '',
+        sku: meta.sku || li.sku || '',
+        barcode: meta.barcode || li.barcode || '',
+        batchNo: li.batchNo || li.batch || meta.item_code || '',
+        serialNo: li.serialNo || li.serial || li.imei || meta.barcode || '',
+        qty,
+        qtyChange: type === 'Purchase' ? qty : -qty,
+        rate,
+        discount,
+        taxAmount,
+        lineTotal,
+      });
+
+      const key = `${(partyName || 'Unknown').toLowerCase()}__${name.toLowerCase()}`;
+      partyItemMap[key] ??= {
+        partyName: partyName || (type === 'Sale' ? 'Cash Customer' : 'Vendor'),
+        itemName: name,
+        category: meta.category || 'Uncategorized',
+        saleQty: 0,
+        saleAmount: 0,
+        purchaseQty: 0,
+        purchaseAmount: 0,
+      };
+      if (type === 'Sale') {
+        partyItemMap[key].saleQty += qty;
+        partyItemMap[key].saleAmount += lineTotal;
+      } else {
+        partyItemMap[key].purchaseQty += qty;
+        partyItemMap[key].purchaseAmount += lineTotal;
+      }
+    };
+
+    for (const s of salesRes.rows) {
+      for (const li of parseItemsJson(s.items_json)) {
+        addMovement('Sale', s.id, `INV-${s.invoice_no}`, s.date, s.customer_name || 'Cash Customer', li);
+      }
+    }
+    for (const p of purchasesRes.rows) {
+      for (const li of parseItemsJson(p.items_json)) {
+        addMovement('Purchase', p.id, `PO-${p.order_no}`, p.date, p.party_name || 'Vendor', li);
+      }
+    }
+
+    movements.sort((a, b) => b.date.localeCompare(a.date));
+
+    return reply.send({
+      success: true,
+      dateRange: { start: startStr, end: endStr },
+      count: movements.length,
+      movements,
+      itemByParty: Object.values(partyItemMap),
+    });
+  } catch (error: any) {
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to fetch stock movements.' });
+  }
+}
+
+// =====================================================================
+// 18. GST TRANSACTIONS, GST RATE BREAKUP & SAC REPORT
+// =====================================================================
+export async function getGstTransactionsReportHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const pool = getDbPool();
+    const businessId = await resolveBusinessId(req);
+    if (!businessId) {
+      return reply.status(400).send({ success: false, message: 'Business ID is required.' });
+    }
+
+    const { startStr, endStr } = getDateWindow(req.query);
+
+    const [bizRes, salesRes, purchasesRes, itemsRes] = await Promise.all([
+      pool.query(`SELECT state, gstin FROM business_profile WHERE id = $1 LIMIT 1`, [businessId]),
+      pool.query(
+        `SELECT so.id, so.invoice_no, so.date, so.customer_name, so.state_of_supply,
+                so.items_json, so.total_amount, p.gst_no as party_gstin
+         FROM sales_orders so
+         LEFT JOIN parties p ON so.party_id = p.id
+         WHERE so.business_id = $1 AND so.date >= $2 AND so.date <= $3
+         ORDER BY so.date DESC`,
+        [businessId, startStr, endStr]
+      ),
+      pool.query(
+        `SELECT po.id, po.order_no, po.date, po.party_name, po.items_json,
+                po.total_amount, p.gst_no as party_gstin
+         FROM purchase_orders po
+         LEFT JOIN parties p ON po.party_id = p.id
+         WHERE po.business_id = $1 AND po.date >= $2 AND po.date <= $3
+         ORDER BY po.date DESC`,
+        [businessId, startStr, endStr]
+      ),
+      pool.query(`SELECT id, name, hsn_sac, tax_rate_percent, unit FROM items WHERE business_id = $1`, [businessId]),
+    ]);
+
+    const bizState = (bizRes.rows[0]?.state || '').trim().toLowerCase();
+    const itemMeta: Record<string, any> = {};
+    for (const it of itemsRes.rows) {
+      itemMeta[String(it.id)] = it;
+      itemMeta[String(it.name || '').trim().toLowerCase()] = it;
+    }
+
+    const transactions: any[] = [];
+    const rateMap: Record<string, any> = {};
+    const sacMap: Record<string, any> = {};
+
+    const processOrder = (
+      direction: 'Sale' | 'Purchase',
+      docNo: string,
+      date: any,
+      partyName: string,
+      partyGstin: string,
+      placeOfSupply: string,
+      totalAmount: number,
+      items: any[]
+    ) => {
+      const isInterState = Boolean(
+        bizState && placeOfSupply && placeOfSupply.trim().toLowerCase() !== bizState
+      );
+
+      let orderTaxable = 0;
+      let orderTax = 0;
+      let orderRate = 0;
+
+      for (const li of items) {
+        const name = String(li.itemName || li.name || 'Item').trim();
+        const meta = itemMeta[String(li.id || li.itemId || '')] || itemMeta[name.toLowerCase()] || {};
+        const qty = parseFloat(li.qty ?? li.quantity ?? 1) || 1;
+        const rate = parseFloat(li.price ?? li.rate ?? 0) || 0;
+        const lineTotal = parseFloat(li.total ?? li.amount ?? (qty * rate)) || 0;
+        const gstRate = parseFloat(li.taxRate ?? li.gstRate ?? meta.tax_rate_percent ?? 0) || 0;
+        const hsnSac = String(li.hsnSac || li.hsn || meta.hsn_sac || '').trim();
+        const taxable = gstRate > 0 ? lineTotal / (1 + gstRate / 100) : lineTotal;
+        const taxAmt = lineTotal - taxable;
+        const cgst = isInterState ? 0 : taxAmt / 2;
+        const sgst = isInterState ? 0 : taxAmt / 2;
+        const igst = isInterState ? taxAmt : 0;
+
+        orderTaxable += taxable;
+        orderTax += taxAmt;
+        if (gstRate > orderRate) orderRate = gstRate;
+
+        const slabKey = `${gstRate}%`;
+        rateMap[slabKey] ??= {
+          ratePercent: gstRate,
+          label: `GST ${gstRate}%`,
+          saleTaxable: 0,
+          purchaseTaxable: 0,
+          outputTax: 0,
+          inputTax: 0,
+          cgst: 0,
+          sgst: 0,
+          igst: 0,
+          count: 0,
+        };
+        rateMap[slabKey].count += 1;
+        if (direction === 'Sale') {
+          rateMap[slabKey].saleTaxable += taxable;
+          rateMap[slabKey].outputTax += taxAmt;
+        } else {
+          rateMap[slabKey].purchaseTaxable += taxable;
+          rateMap[slabKey].inputTax += taxAmt;
+        }
+        rateMap[slabKey].cgst += cgst;
+        rateMap[slabKey].sgst += sgst;
+        rateMap[slabKey].igst += igst;
+
+        // SAC codes start with '99' under Indian GST law, or service units
+        const isService = hsnSac.startsWith('99') || String(meta.unit || li.unit || '').toLowerCase() === 'service';
+        if (isService || hsnSac.startsWith('99')) {
+          const code = hsnSac || '990000';
+          sacMap[code] ??= {
+            sacCode: code,
+            description: name,
+            taxRate: gstRate,
+            qty: 0,
+            taxableValue: 0,
+            cgst: 0,
+            sgst: 0,
+            igst: 0,
+            totalTax: 0,
+            totalValue: 0,
+          };
+          sacMap[code].qty += qty;
+          sacMap[code].taxableValue += taxable;
+          sacMap[code].cgst += cgst;
+          sacMap[code].sgst += sgst;
+          sacMap[code].igst += igst;
+          sacMap[code].totalTax += taxAmt;
+          sacMap[code].totalValue += lineTotal;
+        }
+      }
+
+      if (items.length === 0) {
+        orderTaxable = totalAmount;
+      }
+
+      const cgst = isInterState ? 0 : orderTax / 2;
+      const sgst = isInterState ? 0 : orderTax / 2;
+      const igst = isInterState ? orderTax : 0;
+
+      transactions.push({
+        type: direction,
+        docNo,
+        date: date ? new Date(date).toISOString().split('T')[0] : startStr,
+        partyName: partyName || (direction === 'Sale' ? 'Cash Customer' : 'Vendor'),
+        partyGstin: partyGstin || '',
+        placeOfSupply: placeOfSupply || bizRes.rows[0]?.state || 'Local',
+        gstRate: orderRate,
+        taxableValue: parseFloat(orderTaxable.toFixed(2)),
+        cgst: parseFloat(cgst.toFixed(2)),
+        sgst: parseFloat(sgst.toFixed(2)),
+        igst: parseFloat(igst.toFixed(2)),
+        totalTax: parseFloat(orderTax.toFixed(2)),
+        invoiceTotal: parseFloat(totalAmount.toFixed(2)),
+      });
+    };
+
+    for (const s of salesRes.rows) {
+      processOrder(
+        'Sale',
+        `INV-${s.invoice_no}`,
+        s.date,
+        s.customer_name || 'Cash Customer',
+        s.party_gstin || '',
+        s.state_of_supply || '',
+        parseFloat(s.total_amount || 0),
+        parseItemsJson(s.items_json)
+      );
+    }
+
+    for (const p of purchasesRes.rows) {
+      processOrder(
+        'Purchase',
+        `PO-${p.order_no}`,
+        p.date,
+        p.party_name || 'Vendor',
+        p.party_gstin || '',
+        '',
+        parseFloat(p.total_amount || 0),
+        parseItemsJson(p.items_json)
+      );
+    }
+
+    transactions.sort((a, b) => b.date.localeCompare(a.date));
+
+    const outputTax = transactions.filter((t) => t.type === 'Sale').reduce((s, t) => s + t.totalTax, 0);
+    const inputTax = transactions.filter((t) => t.type === 'Purchase').reduce((s, t) => s + t.totalTax, 0);
+
+    return reply.send({
+      success: true,
+      dateRange: { start: startStr, end: endStr },
+      businessGstin: bizRes.rows[0]?.gstin || '',
+      summary: {
+        totalTransactions: transactions.length,
+        outputTax: parseFloat(outputTax.toFixed(2)),
+        inputTax: parseFloat(inputTax.toFixed(2)),
+        netGstPayable: parseFloat(Math.max(0, outputTax - inputTax).toFixed(2)),
+        totalTaxableSales: parseFloat(transactions.filter((t) => t.type === 'Sale').reduce((s, t) => s + t.taxableValue, 0).toFixed(2)),
+        totalTaxablePurchases: parseFloat(transactions.filter((t) => t.type === 'Purchase').reduce((s, t) => s + t.taxableValue, 0).toFixed(2)),
+      },
+      transactions,
+      rateSummary: Object.values(rateMap).sort((a: any, b: any) => a.ratePercent - b.ratePercent),
+      sacSummary: Object.values(sacMap),
+    });
+  } catch (error: any) {
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to fetch GST transactions report.' });
+  }
+}
+
+// =====================================================================
+// 19. TDS / TCS & FORM 27EQ REPORT
+// =====================================================================
+export async function getTdsTcsReportHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const pool = getDbPool();
+    const businessId = await resolveBusinessId(req);
+    if (!businessId) {
+      return reply.status(400).send({ success: false, message: 'Business ID is required.' });
+    }
+
+    const { startStr, endStr } = getDateWindow(req.query);
+
+    const [bizRes, salesRes, purchasesRes] = await Promise.all([
+      pool.query(`SELECT business_name, gstin FROM business_profile WHERE id = $1 LIMIT 1`, [businessId]),
+      pool.query(
+        `SELECT so.id, so.invoice_no, so.date, so.customer_name, so.total_amount, so.items_json, p.gst_no
+         FROM sales_orders so
+         LEFT JOIN parties p ON so.party_id = p.id
+         WHERE so.business_id = $1 AND so.date >= $2 AND so.date <= $3
+         ORDER BY so.date DESC`,
+        [businessId, startStr, endStr]
+      ),
+      pool.query(
+        `SELECT po.id, po.order_no, po.date, po.party_name, po.total_amount, po.items_json, p.gst_no
+         FROM purchase_orders po
+         LEFT JOIN parties p ON po.party_id = p.id
+         WHERE po.business_id = $1 AND po.date >= $2 AND po.date <= $3
+         ORDER BY po.date DESC`,
+        [businessId, startStr, endStr]
+      ),
+    ]);
+
+    const entries: any[] = [];
+
+    for (const s of salesRes.rows) {
+      const amt = parseFloat(s.total_amount || 0);
+      const items = parseItemsJson(s.items_json);
+      const tcsAmt = items.reduce((sum, li) => sum + (parseFloat(li.tcsAmount || 0) || 0), 0);
+      const tdsAmt = items.reduce((sum, li) => sum + (parseFloat(li.tdsAmount || 0) || 0), 0);
+      entries.push({
+        docNo: `INV-${s.invoice_no}`,
+        date: s.date ? new Date(s.date).toISOString().split('T')[0] : startStr,
+        partyName: s.customer_name || 'Customer',
+        partyGstin: s.gst_no || '',
+        grossAmount: amt,
+        tcsAmount: parseFloat(tcsAmt.toFixed(2)),
+        tdsAmount: parseFloat(tdsAmt.toFixed(2)),
+        section: tcsAmt > 0 ? '206C(1H)' : (tdsAmt > 0 ? '194Q' : '—'),
+        category: 'Sale',
+      });
+    }
+
+    for (const p of purchasesRes.rows) {
+      const amt = parseFloat(p.total_amount || 0);
+      const items = parseItemsJson(p.items_json);
+      const tdsAmt = items.reduce((sum, li) => sum + (parseFloat(li.tdsAmount || 0) || 0), 0);
+      const tcsAmt = items.reduce((sum, li) => sum + (parseFloat(li.tcsAmount || 0) || 0), 0);
+      entries.push({
+        docNo: `PO-${p.order_no}`,
+        date: p.date ? new Date(p.date).toISOString().split('T')[0] : startStr,
+        partyName: p.party_name || 'Vendor',
+        partyGstin: p.gst_no || '',
+        grossAmount: amt,
+        tcsAmount: parseFloat(tcsAmt.toFixed(2)),
+        tdsAmount: parseFloat(tdsAmt.toFixed(2)),
+        section: tdsAmt > 0 ? '194C/194Q' : (tcsAmt > 0 ? '206C' : '—'),
+        category: 'Purchase',
+      });
+    }
+
+    entries.sort((a, b) => b.date.localeCompare(a.date));
+
+    const totalTcsReceivable = entries.filter((e) => e.category === 'Purchase').reduce((s, e) => s + e.tcsAmount, 0);
+    const totalTcsCollected = entries.filter((e) => e.category === 'Sale').reduce((s, e) => s + e.tcsAmount, 0);
+    const totalTdsPayable = entries.filter((e) => e.category === 'Purchase').reduce((s, e) => s + e.tdsAmount, 0);
+    const totalTdsReceivable = entries.filter((e) => e.category === 'Sale').reduce((s, e) => s + e.tdsAmount, 0);
+
+    return reply.send({
+      success: true,
+      dateRange: { start: startStr, end: endStr },
+      businessName: bizRes.rows[0]?.business_name || '',
+      businessGstin: bizRes.rows[0]?.gstin || '',
+      summary: {
+        totalTcsCollected: parseFloat(totalTcsCollected.toFixed(2)),
+        totalTcsReceivable: parseFloat(totalTcsReceivable.toFixed(2)),
+        totalTdsPayable: parseFloat(totalTdsPayable.toFixed(2)),
+        totalTdsReceivable: parseFloat(totalTdsReceivable.toFixed(2)),
+        totalGrossSales: parseFloat(entries.filter((e) => e.category === 'Sale').reduce((s, e) => s + e.grossAmount, 0).toFixed(2)),
+        totalGrossPurchases: parseFloat(entries.filter((e) => e.category === 'Purchase').reduce((s, e) => s + e.grossAmount, 0).toFixed(2)),
+      },
+      entries,
+    });
+  } catch (error: any) {
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to fetch TDS/TCS report.' });
+  }
+}
+
+// =====================================================================
+// 20. BANK & LOAN STATEMENT REPORT
+// =====================================================================
+export async function getBankStatementReportHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const pool = getDbPool();
+    const businessId = await resolveBusinessId(req);
+    if (!businessId) {
+      return reply.status(400).send({ success: false, message: 'Business ID is required.' });
+    }
+
+    const { startStr, endStr } = getDateWindow(req.query);
+    const modeFilter = ((req.query as any)?.mode || '').toString().trim().toLowerCase();
+
+    const [paymentsRes, salesRes, expensesRes] = await Promise.all([
+      pool.query(
+        `SELECT id, receipt_no, date, party_name, received_amount, payment_type, is_payment_out, created_at
+         FROM payments
+         WHERE business_id = $1 AND date >= $2 AND date <= $3
+         ORDER BY date ASC, created_at ASC`,
+        [businessId, startStr, endStr]
+      ),
+      pool.query(
+        `SELECT id, invoice_no, date, customer_name, received_amount, payment_mode, payment_type, created_at
+         FROM sales_orders
+         WHERE business_id = $1 AND date >= $2 AND date <= $3 AND received_amount > 0
+         ORDER BY date ASC, created_at ASC`,
+        [businessId, startStr, endStr]
+      ),
+      pool.query(
+        `SELECT id, expense_category, amount, payment_mode, notes, expense_date, created_at
+         FROM expenses
+         WHERE business_id = $1 AND expense_date >= $2 AND expense_date <= $3
+         ORDER BY expense_date ASC, created_at ASC`,
+        [businessId, startStr, endStr]
+      ),
+    ]);
+
+    const entries: any[] = [];
+
+    for (const p of paymentsRes.rows) {
+      const mode = p.payment_type || 'Cash';
+      if (modeFilter && modeFilter !== 'all' && !mode.toLowerCase().includes(modeFilter)) continue;
+      const amt = parseFloat(p.received_amount || 0);
+      const isOut = p.is_payment_out === 1 || p.is_payment_out === true;
+      entries.push({
+        date: p.date ? new Date(p.date).toISOString().split('T')[0] : startStr,
+        type: isOut ? 'Payment Out' : 'Payment In',
+        referenceNo: `RCP-${p.receipt_no}`,
+        partyName: p.party_name || 'Party',
+        paymentMode: mode,
+        credit: isOut ? 0 : amt,
+        debit: isOut ? amt : 0,
+      });
+    }
+
+    for (const s of salesRes.rows) {
+      const mode = s.payment_mode || s.payment_type || 'Cash';
+      if (modeFilter && modeFilter !== 'all' && !mode.toLowerCase().includes(modeFilter)) continue;
+      const amt = parseFloat(s.received_amount || 0);
+      entries.push({
+        date: s.date ? new Date(s.date).toISOString().split('T')[0] : startStr,
+        type: 'Sale Receipt',
+        referenceNo: `INV-${s.invoice_no}`,
+        partyName: s.customer_name || 'Cash Customer',
+        paymentMode: mode,
+        credit: amt,
+        debit: 0,
+      });
+    }
+
+    for (const e of expensesRes.rows) {
+      const mode = e.payment_mode || 'Cash';
+      if (modeFilter && modeFilter !== 'all' && !mode.toLowerCase().includes(modeFilter)) continue;
+      const amt = parseFloat(e.amount || 0);
+      entries.push({
+        date: e.expense_date ? new Date(e.expense_date).toISOString().split('T')[0] : startStr,
+        type: 'Expense',
+        referenceNo: e.expense_category || 'EXP',
+        partyName: e.notes || e.expense_category || 'Expense',
+        paymentMode: mode,
+        credit: 0,
+        debit: amt,
+      });
+    }
+
+    entries.sort((a, b) => a.date.localeCompare(b.date));
+
+    let running = 0;
+    const modeMap: Record<string, { mode: string; credit: number; debit: number }> = {};
+    for (const entry of entries) {
+      running += (entry.credit - entry.debit);
+      entry.runningBalance = parseFloat(running.toFixed(2));
+      const m = entry.paymentMode || 'Cash';
+      modeMap[m] ??= { mode: m, credit: 0, debit: 0 };
+      modeMap[m].credit += entry.credit;
+      modeMap[m].debit += entry.debit;
+    }
+
+    const totalCredits = entries.reduce((s, e) => s + e.credit, 0);
+    const totalDebits = entries.reduce((s, e) => s + e.debit, 0);
+
+    return reply.send({
+      success: true,
+      dateRange: { start: startStr, end: endStr },
+      summary: {
+        totalCredits: parseFloat(totalCredits.toFixed(2)),
+        totalDebits: parseFloat(totalDebits.toFixed(2)),
+        netBalance: parseFloat((totalCredits - totalDebits).toFixed(2)),
+        transactionCount: entries.length,
+      },
+      modeBreakdown: Object.values(modeMap),
+      entries: entries.reverse(),
+    });
+  } catch (error: any) {
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to fetch bank statement.' });
+  }
+}
+
+// =====================================================================
+// 21. DISCOUNT REPORT
+// =====================================================================
+export async function getDiscountReportHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const pool = getDbPool();
+    const businessId = await resolveBusinessId(req);
+    if (!businessId) {
+      return reply.status(400).send({ success: false, message: 'Business ID is required.' });
+    }
+
+    const { startStr, endStr } = getDateWindow(req.query);
+
+    const [salesRes, purchasesRes] = await Promise.all([
+      pool.query(
+        `SELECT invoice_no, date, customer_name, items_json, total_amount
+         FROM sales_orders
+         WHERE business_id = $1 AND date >= $2 AND date <= $3
+         ORDER BY date DESC`,
+        [businessId, startStr, endStr]
+      ),
+      pool.query(
+        `SELECT order_no, date, party_name, items_json, total_amount
+         FROM purchase_orders
+         WHERE business_id = $1 AND date >= $2 AND date <= $3
+         ORDER BY date DESC`,
+        [businessId, startStr, endStr]
+      ),
+    ]);
+
+    const entries: any[] = [];
+    for (const s of salesRes.rows) {
+      const items = parseItemsJson(s.items_json);
+      const disc = items.reduce((sum, li) => sum + (parseFloat(li.discountAmount ?? li.discount ?? 0) || 0), 0);
+      const net = parseFloat(s.total_amount || 0);
+      const gross = net + disc;
+      if (disc > 0 || items.length > 0) {
+        entries.push({
+          type: 'Sale',
+          docNo: `INV-${s.invoice_no}`,
+          date: s.date ? new Date(s.date).toISOString().split('T')[0] : startStr,
+          partyName: s.customer_name || 'Cash Customer',
+          grossAmount: parseFloat(gross.toFixed(2)),
+          discountAmount: parseFloat(disc.toFixed(2)),
+          discountPercent: gross > 0 ? parseFloat(((disc / gross) * 100).toFixed(2)) : 0,
+          netAmount: parseFloat(net.toFixed(2)),
+        });
+      }
+    }
+
+    for (const p of purchasesRes.rows) {
+      const items = parseItemsJson(p.items_json);
+      const disc = items.reduce((sum, li) => sum + (parseFloat(li.discountAmount ?? li.discount ?? 0) || 0), 0);
+      const net = parseFloat(p.total_amount || 0);
+      const gross = net + disc;
+      if (disc > 0 || items.length > 0) {
+        entries.push({
+          type: 'Purchase',
+          docNo: `PO-${p.order_no}`,
+          date: p.date ? new Date(p.date).toISOString().split('T')[0] : startStr,
+          partyName: p.party_name || 'Vendor',
+          grossAmount: parseFloat(gross.toFixed(2)),
+          discountAmount: parseFloat(disc.toFixed(2)),
+          discountPercent: gross > 0 ? parseFloat(((disc / gross) * 100).toFixed(2)) : 0,
+          netAmount: parseFloat(net.toFixed(2)),
+        });
+      }
+    }
+
+    entries.sort((a, b) => b.date.localeCompare(a.date));
+
+    const saleDiscount = entries.filter((e) => e.type === 'Sale').reduce((s, e) => s + e.discountAmount, 0);
+    const purchaseDiscount = entries.filter((e) => e.type === 'Purchase').reduce((s, e) => s + e.discountAmount, 0);
+
+    return reply.send({
+      success: true,
+      dateRange: { start: startStr, end: endStr },
+      summary: {
+        totalSaleDiscount: parseFloat(saleDiscount.toFixed(2)),
+        totalPurchaseDiscount: parseFloat(purchaseDiscount.toFixed(2)),
+        totalDiscount: parseFloat((saleDiscount + purchaseDiscount).toFixed(2)),
+        discountedOrders: entries.filter((e) => e.discountAmount > 0).length,
+      },
+      entries,
+    });
+  } catch (error: any) {
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to fetch discount report.' });
+  }
+}
+
+// =====================================================================
+// 22. ORDER TRANSACTION & ORDER ITEM REPORT
+// =====================================================================
+export async function getOrdersSummaryReportHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const pool = getDbPool();
+    const businessId = await resolveBusinessId(req);
+    if (!businessId) {
+      return reply.status(400).send({ success: false, message: 'Business ID is required.' });
+    }
+
+    const { startStr, endStr } = getDateWindow(req.query);
+
+    const [salesRes, purchasesRes] = await Promise.all([
+      pool.query(
+        `SELECT id, invoice_no, date, customer_name, items_json, total_amount, received_amount, payment_mode
+         FROM sales_orders
+         WHERE business_id = $1 AND date >= $2 AND date <= $3
+         ORDER BY date DESC`,
+        [businessId, startStr, endStr]
+      ),
+      pool.query(
+        `SELECT id, order_no, date, due_date, party_name, items_json, total_amount
+         FROM purchase_orders
+         WHERE business_id = $1 AND date >= $2 AND date <= $3
+         ORDER BY date DESC`,
+        [businessId, startStr, endStr]
+      ),
+    ]);
+
+    const orders: any[] = [];
+    const itemMap: Record<string, any> = {};
+
+    for (const s of salesRes.rows) {
+      const items = parseItemsJson(s.items_json);
+      const total = parseFloat(s.total_amount || 0);
+      const paid = parseFloat(s.received_amount || 0);
+      orders.push({
+        id: s.id,
+        orderType: 'Sale',
+        orderNo: `INV-${s.invoice_no}`,
+        date: s.date ? new Date(s.date).toISOString().split('T')[0] : startStr,
+        dueDate: null,
+        partyName: s.customer_name || 'Cash Customer',
+        itemCount: items.length,
+        totalAmount: total,
+        paidAmount: paid,
+        balanceAmount: Math.max(0, total - paid),
+        status: paid >= total ? 'Paid' : (paid > 0 ? 'Partial' : 'Unpaid'),
+      });
+      for (const li of items) {
+        const name = String(li.itemName || li.name || 'Item').trim();
+        const qty = parseFloat(li.qty ?? li.quantity ?? 0) || 0;
+        const amt = parseFloat(li.total ?? li.amount ?? 0) || 0;
+        itemMap[name] ??= { itemName: name, saleQty: 0, saleValue: 0, purchaseQty: 0, purchaseValue: 0 };
+        itemMap[name].saleQty += qty;
+        itemMap[name].saleValue += amt;
+      }
+    }
+
+    for (const p of purchasesRes.rows) {
+      const items = parseItemsJson(p.items_json);
+      const total = parseFloat(p.total_amount || 0);
+      orders.push({
+        id: p.id,
+        orderType: 'Purchase',
+        orderNo: `PO-${p.order_no}`,
+        date: p.date ? new Date(p.date).toISOString().split('T')[0] : startStr,
+        dueDate: p.due_date ? new Date(p.due_date).toISOString().split('T')[0] : null,
+        partyName: p.party_name || 'Vendor',
+        itemCount: items.length,
+        totalAmount: total,
+        paidAmount: 0,
+        balanceAmount: total,
+        status: 'Purchase Order',
+      });
+      for (const li of items) {
+        const name = String(li.itemName || li.name || 'Item').trim();
+        const qty = parseFloat(li.qty ?? li.quantity ?? 0) || 0;
+        const amt = parseFloat(li.total ?? li.amount ?? 0) || 0;
+        itemMap[name] ??= { itemName: name, saleQty: 0, saleValue: 0, purchaseQty: 0, purchaseValue: 0 };
+        itemMap[name].purchaseQty += qty;
+        itemMap[name].purchaseValue += amt;
+      }
+    }
+
+    orders.sort((a, b) => b.date.localeCompare(a.date));
+
+    return reply.send({
+      success: true,
+      dateRange: { start: startStr, end: endStr },
+      summary: {
+        totalOrders: orders.length,
+        saleOrdersCount: salesRes.rows.length,
+        purchaseOrdersCount: purchasesRes.rows.length,
+        totalSaleValue: parseFloat(orders.filter((o) => o.orderType === 'Sale').reduce((s, o) => s + o.totalAmount, 0).toFixed(2)),
+        totalPurchaseValue: parseFloat(orders.filter((o) => o.orderType === 'Purchase').reduce((s, o) => s + o.totalAmount, 0).toFixed(2)),
+      },
+      orders,
+      orderItems: Object.values(itemMap),
+    });
+  } catch (error: any) {
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to fetch orders summary report.' });
+  }
+}
+

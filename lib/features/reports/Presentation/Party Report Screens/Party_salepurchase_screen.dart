@@ -5,7 +5,7 @@ import 'package:joyn/core/theme/joyn_typography.dart';
 import 'package:joyn/core/theme/joyn_colors.dart';
 import 'package:joyn/core/services/report_export_service.dart';
 import 'package:joyn/core/services/api_service.dart';
-import '../../../orders/data/sales_repository.dart';
+import '../../../orders/models/sales_models.dart';
 
 enum ReportPeriod { today, thisWeek, thisMonth, thisQuarter, thisFinancialYear, custom }
 
@@ -44,17 +44,38 @@ class _SalePurchaseByPartyScreenState extends State<SalePurchaseByPartyScreen> {
   Future<void> _loadRealEntries() async {
     setState(() => _isLoading = true);
     try {
-      final repo = SalesRepository();
-      final parties = await repo.getParties();
-      final sales = await repo.getSaleOrders();
-      final purchases = await repo.getPurchaseOrders();
+      final results = await Future.wait([
+        ApiService.fetchParties(),
+        ApiService.fetchSaleOrders(),
+        ApiService.fetchPurchaseOrders(),
+      ]);
+      final partiesRes = results[0];
+      final salesRes = results[1];
+      final purchasesRes = results[2];
+
+      final parties = (partiesRes['success'] == true && partiesRes['parties'] is List)
+          ? (partiesRes['parties'] as List)
+              .map((p) => ((p as Map<String, dynamic>)['name'] ?? '').toString())
+              .where((name) => name.trim().isNotEmpty)
+              .toList()
+          : <String>[];
+      final sales = (salesRes['success'] == true && salesRes['orders'] is List)
+          ? (salesRes['orders'] as List)
+              .map((o) => SaleOrderModel.fromApi(o as Map<String, dynamic>))
+              .toList()
+          : <SaleOrderModel>[];
+      final purchases = (purchasesRes['success'] == true && purchasesRes['orders'] is List)
+          ? (purchasesRes['orders'] as List)
+              .map((o) => PurchaseOrderModel.fromApi(o as Map<String, dynamic>))
+              .toList()
+          : <PurchaseOrderModel>[];
 
       final range = _rangeForPeriod(_period);
       final entriesMap = <String, PartySalePurchaseEntry>{};
 
-      for (final p in parties) {
-        entriesMap[p.name] = PartySalePurchaseEntry(
-          partyName: p.name,
+      for (final pName in parties) {
+        entriesMap[pName] = PartySalePurchaseEntry(
+          partyName: pName,
           saleAmount: 0,
           purchaseAmount: 0,
         );

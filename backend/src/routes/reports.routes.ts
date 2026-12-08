@@ -14,7 +14,14 @@ import {
   getItemAnalyticsHandler,
   getPartyAnalyticsHandler,
   getInventoryHealthHandler,
-  getAllTransactionsHandler
+  getAllTransactionsHandler,
+  getStockSummaryReportHandler,
+  getStockMovementsReportHandler,
+  getGstTransactionsReportHandler,
+  getTdsTcsReportHandler,
+  getBankStatementReportHandler,
+  getDiscountReportHandler,
+  getOrdersSummaryReportHandler
 } from '../controllers/reports.controller.js';
 import { verifyBusinessAccess } from '../middleware/rbac.middleware.js';
 
@@ -48,6 +55,13 @@ export async function reportsRoutes(fastify: FastifyInstance) {
   fastify.get('/parties', getAllPartiesReportHandler);
   fastify.get('/all-transactions', getAllTransactionsHandler);
   fastify.get('/gst/summary', getGstSummaryHandler);
+  fastify.get('/gst/transactions', getGstTransactionsReportHandler);
+  fastify.get('/stock-summary', getStockSummaryReportHandler);
+  fastify.get('/stock-movements', getStockMovementsReportHandler);
+  fastify.get('/taxes/tds-tcs', getTdsTcsReportHandler);
+  fastify.get('/bank-statement', getBankStatementReportHandler);
+  fastify.get('/discounts', getDiscountReportHandler);
+  fastify.get('/orders-summary', getOrdersSummaryReportHandler);
   fastify.get('/expenses', getExpensesHandler);
   fastify.post('/expenses', createExpenseHandler);
 }

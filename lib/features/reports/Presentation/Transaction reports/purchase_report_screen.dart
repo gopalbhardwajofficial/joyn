@@ -5,7 +5,8 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/joyn_colors.dart';
 import '../../../../core/theme/joyn_typography.dart';
 import '../../../../core/services/report_export_service.dart';
-import '../../../orders/data/sales_repository.dart';
+import '../../../../core/services/api_service.dart';
+import '../../../orders/models/sales_models.dart';
 
 enum ReportPeriod { today, thisWeek, thisMonth, thisQuarter, thisFinancialYear, custom }
 
@@ -97,8 +98,14 @@ class _PurchaseReportScreenState extends State<PurchaseReportScreen> {
 
   Future<void> _loadRealPurchases() async {
     try {
-      final orders = await SalesRepository().getPurchaseOrders();
-      if (orders.isNotEmpty && mounted) {
+      final res = await ApiService.fetchPurchaseOrders();
+      final rawOrders = (res['success'] == true && res['orders'] is List)
+          ? (res['orders'] as List)
+          : const <dynamic>[];
+      final orders = rawOrders
+          .map((o) => PurchaseOrderModel.fromApi(o as Map<String, dynamic>))
+          .toList();
+      if (mounted) {
         setState(() {
           _allPurchases = orders.map((o) => PurchaseReportEntry(
             id: o.id,
@@ -110,7 +117,7 @@ class _PurchaseReportScreenState extends State<PurchaseReportScreen> {
               name: (i['name'] ?? i['itemName'] ?? '').toString(),
               qty: (i['qty'] as num?)?.toDouble() ?? 1.0,
               unit: (i['unit'] ?? '').toString(),
-              rate: (i['rate'] ?? i['unitPrice'] ?? 0 as num).toDouble(),
+              rate: ((i['rate'] ?? i['price'] ?? i['unitPrice'] ?? 0) as num).toDouble(),
             )).toList(),
             paid: o.totalAmount,
           )).toList();
