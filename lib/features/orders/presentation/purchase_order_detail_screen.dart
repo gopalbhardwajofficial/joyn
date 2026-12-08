@@ -12,6 +12,7 @@ import 'add_purchase_order_screen.dart';
 import 'package:joyn/features/invoice/presentation/InvoicePreviewScreen.dart';
 import '../../business_profile/data/business_profile_repository.dart';
 import '../../../core/services/local_storage_service.dart';
+import 'widgets/order_list_widgets.dart';
 
 // ==================== Premium Helpers ====================
 class _P {
@@ -210,16 +211,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
     return ((_totalTax / _subtotal) * 100).toStringAsFixed(2);
   }
 
-  DateTime? get _dueDateParsed {
-    try {
-      final parts = _order.dueDate.split('/');
-      if (parts.length == 3) {
-        return DateTime(
-            int.parse(parts[2]), int.parse(parts[1]), int.parse(parts[0]));
-      }
-    } catch (_) {}
-    return null;
-  }
+  DateTime? get _dueDateParsed => tryParseOrderDate(_order.dueDate);
 
   bool get _isOverdue {
     final due = _dueDateParsed;

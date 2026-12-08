@@ -55,15 +55,31 @@ String formatOrderDateTime(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')} ${_kMonths[d.month - 1]}, '
         '${(d.year % 100).toString().padLeft(2, '0')}';
 
-/// "19/09/2026" -> "19 Sept, 26"
-String formatOrderDate(String raw) {
+/// Parses "DD/MM/YYYY", "DD-MM-YYYY", "YYYY-MM-DD", or ISO-8601 date strings.
+DateTime? tryParseOrderDate(String raw) {
+  final s = raw.trim();
+  if (s.isEmpty) return null;
   try {
-    final p = raw.split('/');
-    if (p.length == 3) {
-      return formatOrderDateTime(
-          DateTime(int.parse(p[2]), int.parse(p[1]), int.parse(p[0])));
+    final parts = s.split(RegExp(r'[/-]'));
+    if (parts.length == 3) {
+      if (parts[0].length == 4) {
+        return DateTime(
+            int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]));
+      }
+      if (parts[2].length == 4) {
+        return DateTime(
+            int.parse(parts[2]), int.parse(parts[1]), int.parse(parts[0]));
+      }
     }
+    return DateTime.tryParse(s);
   } catch (_) {}
+  return null;
+}
+
+/// "19/09/2026" or "2026-09-19" -> "19 Sept, 26"
+String formatOrderDate(String raw) {
+  final parsed = tryParseOrderDate(raw);
+  if (parsed != null) return formatOrderDateTime(parsed);
   return raw;
 }
 

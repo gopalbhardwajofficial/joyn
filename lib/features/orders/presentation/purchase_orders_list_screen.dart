@@ -173,7 +173,6 @@ class _PurchaseOrdersListScreenState extends State<PurchaseOrdersListScreen>
     final dueRange = _filters.rangeOf('due');
     final minAmt = _filters.minOf('amount');
     final maxAmt = _filters.maxOf('amount');
-    final now = DateTime.now();
 
     final list = _orders.where((o) {
       if (nameQ.isNotEmpty && !o.partyName.toLowerCase().contains(nameQ)) {
@@ -183,15 +182,17 @@ class _PurchaseOrdersListScreenState extends State<PurchaseOrdersListScreen>
         return false;
       }
 
-      final due = _parseDate(o.dueDate);
-      if (status == 'Overdue' && !due.isBefore(now)) return false;
-      if (status == 'Upcoming' && due.isBefore(now)) return false;
+      final due = tryParseOrderDate(o.dueDate);
+      final isOverdue = _isOrderOverdue(o);
+      if (status == 'Overdue' && !isOverdue) return false;
+      if (status == 'Upcoming' && isOverdue) return false;
 
       if (dateRange != null &&
           !OrderFilters.inDateRange(_parseDate(o.date), dateRange)) {
         return false;
       }
-      if (dueRange != null && !OrderFilters.inDateRange(due, dueRange)) {
+      if (dueRange != null &&
+          (due == null || !OrderFilters.inDateRange(due, dueRange))) {
         return false;
       }
       if (minAmt != null && o.totalAmount < minAmt) return false;
@@ -222,14 +223,14 @@ class _PurchaseOrdersListScreenState extends State<PurchaseOrdersListScreen>
   }
 
   DateTime _parseDate(String dateStr) {
-    try {
-      final parts = dateStr.split('/');
-      if (parts.length == 3) {
-        return DateTime(
-            int.parse(parts[2]), int.parse(parts[1]), int.parse(parts[0]));
-      }
-    } catch (_) {}
-    return DateTime.now();
+    return tryParseOrderDate(dateStr) ?? DateTime.now();
+  }
+
+  bool _isOrderOverdue(PurchaseOrderModel order) {
+    final due = tryParseOrderDate(order.dueDate);
+    if (due == null) return false;
+    final dueEnd = DateTime(due.year, due.month, due.day, 23, 59, 59);
+    return dueEnd.isBefore(DateTime.now());
   }
 
   Future<void> _openDetail(PurchaseOrderModel order) async {
@@ -551,7 +552,7 @@ class _PurchaseOrdersListScreenState extends State<PurchaseOrdersListScreen>
 
   // ==================== Order Card ====================
   Widget _buildOrderCard(PurchaseOrderModel order) {
-    final isOverdue = _parseDate(order.dueDate).isBefore(DateTime.now());
+    final isOverdue = _isOrderOverdue(order);
 
     return OrderListCard(
       title: order.partyName.isEmpty ? 'Unknown Party' : order.partyName,
