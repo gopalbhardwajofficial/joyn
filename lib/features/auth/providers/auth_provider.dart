@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/models/user_business_model.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/otp_autofill_service.dart';
 import '../../../core/services/local_storage_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../business_profile/data/business_profile_repository.dart';
@@ -325,6 +326,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<Map<String, dynamic>> sendOtpApi(String phone) async {
     await setPhoneNumber(phone);
     startOtpTimer();
+    await OtpAutoFillService.instance.startListening();
     return await ApiService.sendOtp(phone);
   }
 

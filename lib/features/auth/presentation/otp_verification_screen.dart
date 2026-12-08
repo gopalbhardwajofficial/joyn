@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sms_autofill/sms_autofill.dart';
+import '../../../core/services/otp_autofill_service.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
 import '../../../core/widgets/joyn_button.dart';
@@ -20,6 +22,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen>
     with CodeAutoFill {
   String _enteredCode = '';
   bool _isVerifying = false;
+  StreamSubscription<String>? _otpSub;
 
   @override
   void initState() {
@@ -27,35 +30,52 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen>
     _initAutoFill();
   }
 
-  void _initAutoFill() async {
+  void _initAutoFill() {
     try {
       listenForCode();
-      await SmsAutoFill().listenForCode();
     } catch (e) {
       debugPrint('SMS AutoFill listen error: $e');
     }
+
+    _otpSub = OtpAutoFillService.instance.otpStream.listen(_handleAutoOtp);
+
+    final pending = OtpAutoFillService.instance.consumePendingOtp();
+    if (pending != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleAutoOtp(pending);
+      });
+    } else {
+      OtpAutoFillService.instance.startListening();
+    }
+  }
+
+  void _handleAutoOtp(String otp4) {
+    if (!mounted || _isVerifying || otp4.length < 4) return;
+    final clean = otp4.substring(0, 4);
+    if (_enteredCode == clean) return;
+    setState(() {
+      _enteredCode = clean;
+    });
+    _verifyOtp(clean);
   }
 
   @override
   void codeUpdated() {
     if (code != null && code!.isNotEmpty) {
-      final digits = code!.replaceAll(RegExp(r'\D'), '');
-      if (digits.length >= 4) {
-        final otp4 = digits.substring(0, 4);
-        setState(() {
-          _enteredCode = otp4;
-        });
-        _verifyOtp(otp4);
+      final otp = OtpAutoFillService.extractOtp(code!);
+      if (otp != null) {
+        _handleAutoOtp(otp);
       }
     }
   }
 
   @override
   void dispose() {
+    _otpSub?.cancel();
     try {
       cancel();
-      SmsAutoFill().unregisterListener();
     } catch (_) {}
+    OtpAutoFillService.instance.stopListening();
     super.dispose();
   }
 
