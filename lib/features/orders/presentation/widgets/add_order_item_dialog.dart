@@ -467,7 +467,9 @@ class _AddOrderItemDialogState extends State<AddOrderItemDialog> {
           ? (buyingPrice != 0 ? buyingPrice : sellingPrice)
           : (sellingPrice != 0 ? sellingPrice : buyingPrice);
       if (price != 0) _priceController.text = price.toStringAsFixed(2);
-      final sellingTaxPercent = (result['sellingTaxPercent'] as num?)?.toDouble();
+      final sellingTaxPercent =
+          (result['taxRatePercent'] as num?)?.toDouble() ??
+          (result['sellingTaxPercent'] as num?)?.toDouble();
       if (sellingTaxPercent != null) {
         for (final rate in kTaxRateOptions) {
           if (rate.rate == sellingTaxPercent) {
