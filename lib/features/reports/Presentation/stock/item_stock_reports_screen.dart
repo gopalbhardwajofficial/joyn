@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/report_export_service.dart';
 import '../../../../core/theme/joyn_colors.dart';
 import '../../../../core/theme/joyn_typography.dart';
 
@@ -138,8 +139,138 @@ class _ItemStockReportScreenState extends State<ItemStockReportScreen> {
 
   double _num(dynamic v) => (v is num) ? v.toDouble() : (double.tryParse(v?.toString() ?? '') ?? 0.0);
 
+  String get _periodLabel =>
+      '${DateFormat('dd MMM yy').format(_startDate)} - ${DateFormat('dd MMM yy').format(_endDate)}';
+
+  ({List<String> headers, List<List<String>> rows, Map<String, String> summary}) _buildExportData() {
+    switch (widget.reportType) {
+      case ItemStockReportType.lowStockSummary:
+        final low = _items.where((i) => i['isLowStock'] == true && _matchesItem(i)).toList();
+        return (
+          headers: ['Item Name', 'Category', 'Current Stock', 'Min Alert', 'Deficit', 'Status'],
+          rows: low
+              .map((i) => [
+                    '${i['name'] ?? ''}',
+                    '${i['category'] ?? ''}',
+                    '${_num(i['stock']).toInt()} ${i['unit']}',
+                    '${_num(i['minStockAlert']).toInt()}',
+                    '${_num(i['deficitQty']).toInt()}',
+                    _num(i['stock']) <= 0 ? 'OUT OF STOCK' : 'LOW STOCK',
+                  ])
+              .toList(),
+          summary: {'Low Stock Items': '${low.length}'},
+        );
+      case ItemStockReportType.itemWiseProfitLoss:
+        final rows = _items.where(_matchesItem).toList();
+        return (
+          headers: ['Item Name', 'Sold Qty', 'Sales Revenue', 'Gross Profit', 'Margin %'],
+          rows: rows
+              .map((i) => [
+                    '${i['name'] ?? ''}',
+                    '${_num(i['soldQty']).toInt()} ${i['unit']}',
+                    _currencyFmt.format(_num(i['salesRevenue'])),
+                    _currencyFmt.format(_num(i['grossProfit'])),
+                    '${_num(i['profitMarginPercent']).toStringAsFixed(1)}%',
+                  ])
+              .toList(),
+          summary: {
+            'Sales Revenue': _currencyFmt.format(_num(_summary['totalSalesRevenue'])),
+            'Gross Profit': _currencyFmt.format(_num(_summary['totalGrossProfit'])),
+          },
+        );
+      case ItemStockReportType.itemWiseDiscount:
+        final rows = _items.where(_matchesItem).toList();
+        return (
+          headers: ['Item Name', 'Sold Qty', 'Sales Revenue', 'Discount Given'],
+          rows: rows
+              .map((i) => [
+                    '${i['name'] ?? ''}',
+                    '${_num(i['soldQty']).toInt()}',
+                    _currencyFmt.format(_num(i['salesRevenue'])),
+                    _currencyFmt.format(_num(i['discountGiven'])),
+                  ])
+              .toList(),
+          summary: {'Total Discount': _currencyFmt.format(_num(_summary['totalDiscountGiven']))},
+        );
+      case ItemStockReportType.salePurchaseByCategory:
+      case ItemStockReportType.stockSummaryByCategory:
+        return (
+          headers: ['Category', 'Items', 'Stock Qty', 'Stock Value (Cost)', 'Sales Revenue', 'Purchase Cost'],
+          rows: _categories
+              .map((c) => [
+                    '${c['category'] ?? ''}',
+                    '${c['itemCount'] ?? 0}',
+                    '${_num(c['totalStock']).toInt()}',
+                    _currencyFmt.format(_num(c['stockValueAtCost'])),
+                    _currencyFmt.format(_num(c['salesRevenue'])),
+                    _currencyFmt.format(_num(c['purchaseCost'])),
+                  ])
+              .toList(),
+          summary: {'Categories': '${_categories.length}'},
+        );
+      case ItemStockReportType.itemByParty:
+        return (
+          headers: ['Party Name', 'Item Name', 'Sale Qty', 'Sale Amount', 'Purchase Qty', 'Purchase Amount'],
+          rows: _itemByParty
+              .map((r) => [
+                    '${r['partyName'] ?? ''}',
+                    '${r['itemName'] ?? ''}',
+                    '${_num(r['saleQty']).toInt()}',
+                    _currencyFmt.format(_num(r['saleAmount'])),
+                    '${_num(r['purchaseQty']).toInt()}',
+                    _currencyFmt.format(_num(r['purchaseAmount'])),
+                  ])
+              .toList(),
+          summary: {'Entries': '${_itemByParty.length}'},
+        );
+      case ItemStockReportType.stockDetail:
+      case ItemStockReportType.itemBatch:
+      case ItemStockReportType.itemSerial:
+        return (
+          headers: ['Date', 'Type', 'Order No', 'Party', 'Item', 'Batch/Serial', 'Qty', 'Total'],
+          rows: _movements
+              .map((m) => [
+                    '${m['date'] ?? ''}',
+                    '${m['type'] ?? ''}',
+                    '${m['orderNo'] ?? ''}',
+                    '${m['partyName'] ?? ''}',
+                    '${m['itemName'] ?? ''}',
+                    widget.reportType == ItemStockReportType.itemBatch
+                        ? '${m['batchNo'] ?? '-'}'
+                        : '${m['serialNo'] ?? '-'}',
+                    '${m['type'] == 'Sale' ? '-' : '+'}${_num(m['qty']).toInt()}',
+                    _currencyFmt.format(_num(m['lineTotal'])),
+                  ])
+              .toList(),
+          summary: {'Movements': '${_movements.length}'},
+        );
+      case ItemStockReportType.itemDetail:
+      case ItemStockReportType.stockSummary:
+        final rows = _items.where(_matchesItem).toList();
+        return (
+          headers: ['Item Name', 'Category', 'HSN/SAC', 'Stock', 'Buy Price', 'Sell Price', 'Stock Value (Cost)'],
+          rows: rows
+              .map((i) => [
+                    '${i['name'] ?? ''}',
+                    '${i['category'] ?? ''}',
+                    '${i['hsnSac'] ?? '-'}',
+                    '${_num(i['stock']).toInt()} ${i['unit']}',
+                    _currencyFmt.format(_num(i['purchasePrice'])),
+                    _currencyFmt.format(_num(i['sellingPrice'])),
+                    _currencyFmt.format(_num(i['stockValueAtCost'])),
+                  ])
+              .toList(),
+          summary: {
+            'Total Items': '${rows.length}',
+            'Stock Value (Cost)': _currencyFmt.format(_num(_summary['totalStockValueAtCost'])),
+          },
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final exportData = _buildExportData();
     return Scaffold(
       backgroundColor: JoynColors.background,
       appBar: AppBar(
@@ -147,15 +278,18 @@ class _ItemStockReportScreenState extends State<ItemStockReportScreen> {
         elevation: 0,
         title: Text(_title, style: JoynTypography.bodyLarge.copyWith(fontWeight: FontWeight.w700)),
         actions: [
+          ...ReportExportService.buildAppBarActions(
+            context: context,
+            title: _title,
+            periodLabel: _periodLabel,
+            summaryStats: exportData.summary,
+            tableHeaders: exportData.headers,
+            tableRows: exportData.rows,
+          ),
           IconButton(
             icon: const Icon(Icons.date_range_rounded),
             tooltip: 'Filter Date Range',
             onPressed: _pickDateRange,
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh',
-            onPressed: _loadData,
           ),
         ],
       ),

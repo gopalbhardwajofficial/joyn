@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/report_export_service.dart';
 import '../../models/gst_report_models.dart';
 
 class ManageExpensesScreen extends StatefulWidget {
@@ -296,6 +297,27 @@ class _ManageExpensesScreenState extends State<ManageExpensesScreen> {
             fontSize: 18,
           ),
         ),
+        actions: [
+          ...ReportExportService.buildAppBarActions(
+            context: context,
+            title: 'Expense Report',
+            periodLabel: _selectedCategory,
+            summaryStats: {
+              'Total Expenses': '₹${_totalExpenses.toStringAsFixed(2)}',
+              'Entries': '${_expenses.length}',
+            },
+            tableHeaders: const ['Date', 'Category', 'Payment Mode', 'Notes', 'Amount'],
+            tableRows: _expenses
+                .map((e) => [
+                      e.expenseDate,
+                      e.category,
+                      e.paymentMode,
+                      e.notes,
+                      '₹${e.amount.toStringAsFixed(2)}',
+                    ])
+                .toList(),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: const Color(0xFF4338CA),

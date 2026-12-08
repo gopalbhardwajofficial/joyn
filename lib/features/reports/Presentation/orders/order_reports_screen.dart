@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/report_export_service.dart';
 import '../../../../core/theme/joyn_colors.dart';
 import '../../../../core/theme/joyn_typography.dart';
 
@@ -93,9 +94,50 @@ class _OrderSummaryReportScreenState extends State<OrderSummaryReportScreen> {
 
   double _num(dynamic v) => (v is num) ? v.toDouble() : (double.tryParse(v?.toString() ?? '') ?? 0.0);
 
+  ({List<String> headers, List<List<String>> rows, Map<String, String> summary}) _buildExportData() {
+    if (widget.reportType == OrderReportType.orderItems) {
+      return (
+        headers: ['Item Name', 'Sale Qty', 'Sale Value', 'Purchase Qty', 'Purchase Value'],
+        rows: _orderItems
+            .map((i) => [
+                  '${i['itemName'] ?? ''}',
+                  '${_num(i['saleQty']).toInt()}',
+                  _currencyFmt.format(_num(i['saleValue'])),
+                  '${_num(i['purchaseQty']).toInt()}',
+                  _currencyFmt.format(_num(i['purchaseValue'])),
+                ])
+            .toList(),
+        summary: {
+          'Total Sale Value': _currencyFmt.format(_num(_summary['totalSaleValue'])),
+          'Total Purchase Value': _currencyFmt.format(_num(_summary['totalPurchaseValue'])),
+        },
+      );
+    }
+    return (
+      headers: ['Date', 'Type', 'Order No', 'Party Name', 'Items', 'Total Amount', 'Balance', 'Status'],
+      rows: _orders
+          .map((o) => [
+                '${o['date'] ?? ''}',
+                '${o['orderType'] ?? ''}',
+                '${o['orderNo'] ?? ''}',
+                '${o['partyName'] ?? ''}',
+                '${o['itemCount'] ?? 0}',
+                _currencyFmt.format(_num(o['totalAmount'])),
+                _currencyFmt.format(_num(o['balanceAmount'])),
+                '${o['status'] ?? ''}',
+              ])
+          .toList(),
+      summary: {
+        'Sale Orders': '${_summary['saleOrdersCount'] ?? 0}',
+        'Purchase Orders': '${_summary['purchaseOrdersCount'] ?? 0}',
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rangeLabel = '${DateFormat('dd MMM yy').format(_startDate)} - ${DateFormat('dd MMM yy').format(_endDate)}';
+    final exportData = _buildExportData();
 
     return Scaffold(
       backgroundColor: JoynColors.background,
@@ -104,8 +146,15 @@ class _OrderSummaryReportScreenState extends State<OrderSummaryReportScreen> {
         elevation: 0,
         title: Text(_title, style: JoynTypography.bodyLarge.copyWith(fontWeight: FontWeight.w700)),
         actions: [
+          ...ReportExportService.buildAppBarActions(
+            context: context,
+            title: _title,
+            periodLabel: rangeLabel,
+            summaryStats: exportData.summary,
+            tableHeaders: exportData.headers,
+            tableRows: exportData.rows,
+          ),
           IconButton(icon: const Icon(Icons.date_range_rounded), onPressed: _pickDateRange),
-          IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _loadData),
         ],
       ),
       body: Column(

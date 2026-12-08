@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/report_export_service.dart';
 import '../../../../core/theme/joyn_colors.dart';
 import '../../../../core/theme/joyn_typography.dart';
 
@@ -111,9 +112,51 @@ class _BusinessStatusReportScreenState extends State<BusinessStatusReportScreen>
 
   double _num(dynamic v) => (v is num) ? v.toDouble() : (double.tryParse(v?.toString() ?? '') ?? 0.0);
 
+  ({List<String> headers, List<List<String>> rows, Map<String, String> summary}) _buildExportData() {
+    if (widget.reportType == BusinessStatusReportType.discountReport) {
+      return (
+        headers: ['Date', 'Type', 'Doc No', 'Party Name', 'Gross Amount', 'Discount', 'Discount %', 'Net Amount'],
+        rows: _entries
+            .map((e) => [
+                  '${e['date'] ?? ''}',
+                  '${e['type'] ?? ''}',
+                  '${e['docNo'] ?? ''}',
+                  '${e['partyName'] ?? ''}',
+                  _currencyFmt.format(_num(e['grossAmount'])),
+                  _currencyFmt.format(_num(e['discountAmount'])),
+                  '${_num(e['discountPercent']).toStringAsFixed(1)}%',
+                  _currencyFmt.format(_num(e['netAmount'])),
+                ])
+            .toList(),
+        summary: {'Total Discount': _currencyFmt.format(_num(_summary['totalDiscount']))},
+      );
+    }
+    return (
+      headers: ['Date', 'Type', 'Ref No', 'Party Name', 'Mode', 'Credit (+)', 'Debit (-)', 'Running Balance'],
+      rows: _entries
+          .map((e) => [
+                '${e['date'] ?? ''}',
+                '${e['type'] ?? ''}',
+                '${e['referenceNo'] ?? ''}',
+                '${e['partyName'] ?? ''}',
+                '${e['paymentMode'] ?? ''}',
+                _currencyFmt.format(_num(e['credit'])),
+                _currencyFmt.format(_num(e['debit'])),
+                _currencyFmt.format(_num(e['runningBalance'])),
+              ])
+          .toList(),
+      summary: {
+        'Total Credits': _currencyFmt.format(_num(_summary['totalCredits'])),
+        'Total Debits': _currencyFmt.format(_num(_summary['totalDebits'])),
+        'Net Balance': _currencyFmt.format(_num(_summary['netBalance'])),
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rangeLabel = '${DateFormat('dd MMM yy').format(_startDate)} - ${DateFormat('dd MMM yy').format(_endDate)}';
+    final exportData = _buildExportData();
 
     return Scaffold(
       backgroundColor: JoynColors.background,
@@ -122,8 +165,15 @@ class _BusinessStatusReportScreenState extends State<BusinessStatusReportScreen>
         elevation: 0,
         title: Text(_title, style: JoynTypography.bodyLarge.copyWith(fontWeight: FontWeight.w700)),
         actions: [
+          ...ReportExportService.buildAppBarActions(
+            context: context,
+            title: _title,
+            periodLabel: rangeLabel,
+            summaryStats: exportData.summary,
+            tableHeaders: exportData.headers,
+            tableRows: exportData.rows,
+          ),
           IconButton(icon: const Icon(Icons.date_range_rounded), onPressed: _pickDateRange),
-          IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _loadData),
         ],
       ),
       body: Column(

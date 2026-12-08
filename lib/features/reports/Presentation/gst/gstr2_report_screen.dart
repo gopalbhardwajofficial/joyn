@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/report_export_service.dart';
 import '../../models/gst_report_models.dart';
 
 class Gstr2ReportScreen extends StatefulWidget {
@@ -60,26 +60,6 @@ class _Gstr2ReportScreenState extends State<Gstr2ReportScreen> {
     }
   }
 
-  void _shareSummary() {
-    if (_report == null) return;
-    final text =
-'''*GSTR-2 INWARD SUPPLIES (ITC) SUMMARY*
-Period: ${DateFormat('dd MMM yyyy').format(_startDate)} to ${DateFormat('dd MMM yyyy').format(_endDate)}
-Business: ${_report!.businessName}
-━━━━━━━━━━━━━━━━━━━━
-• Total Purchase Orders: ${_report!.totalPurchaseOrders}
-• Total Taxable Purchases: ₹${_report!.totalTaxablePurchase.toStringAsFixed(2)}
-• Total Eligible ITC: ₹${_report!.totalEligibleItc.toStringAsFixed(2)}
-  - CGST ITC: ₹${_report!.eligibleItcCgst.toStringAsFixed(2)}
-  - SGST ITC: ₹${_report!.eligibleItcSgst.toStringAsFixed(2)}
-  - IGST ITC: ₹${_report!.eligibleItcIgst.toStringAsFixed(2)}
-• Gross Purchase Value: ₹${_report!.totalPurchaseAmount.toStringAsFixed(2)}
-━━━━━━━━━━━━━━━━━━━━
-Generated via JOYN ERP''';
-
-    Share.share(text, subject: 'GSTR-2 ITC Return Summary');
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -107,10 +87,26 @@ Generated via JOYN ERP''';
             onPressed: _selectDateRange,
           ),
           if (_report != null)
-            IconButton(
-              tooltip: 'Share',
-              icon: const Icon(Icons.share_outlined, color: Color(0xFF64748B)),
-              onPressed: _shareSummary,
+            ...ReportExportService.buildAppBarActions(
+              context: context,
+              title: 'GSTR-2 Inward Supplies (ITC)',
+              periodLabel: '${DateFormat('dd MMM yy').format(_startDate)} - ${DateFormat('dd MMM yy').format(_endDate)}',
+              businessName: _report!.businessName,
+              summaryStats: {
+                'Purchase Orders': '${_report!.totalPurchaseOrders}',
+                'Taxable Purchases': '₹${_report!.totalTaxablePurchase.toStringAsFixed(2)}',
+                'Eligible ITC': '₹${_report!.totalEligibleItc.toStringAsFixed(2)}',
+              },
+              tableHeaders: const ['Particulars', 'Amount'],
+              tableRows: [
+                ['Total Purchase Orders', '${_report!.totalPurchaseOrders}'],
+                ['Total Taxable Purchases', '₹${_report!.totalTaxablePurchase.toStringAsFixed(2)}'],
+                ['CGST ITC', '₹${_report!.eligibleItcCgst.toStringAsFixed(2)}'],
+                ['SGST ITC', '₹${_report!.eligibleItcSgst.toStringAsFixed(2)}'],
+                ['IGST ITC', '₹${_report!.eligibleItcIgst.toStringAsFixed(2)}'],
+                ['Total Eligible ITC', '₹${_report!.totalEligibleItc.toStringAsFixed(2)}'],
+                ['Gross Purchase Value', '₹${_report!.totalPurchaseAmount.toStringAsFixed(2)}'],
+              ],
             ),
         ],
       ),

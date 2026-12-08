@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/report_export_service.dart';
 import '../../models/gst_report_models.dart';
 
 class Gstr1ReportScreen extends StatefulWidget {
@@ -80,30 +80,6 @@ class _Gstr1ReportScreenState extends State<Gstr1ReportScreen>
     }
   }
 
-  void _shareGstr1Summary() {
-    if (_report == null) return;
-    final s = _report!.summary;
-    final text =
-'''*GSTR-1 OUTWARD SUPPLIES SUMMARY*
-Period: ${DateFormat('dd MMM yyyy').format(_startDate)} to ${DateFormat('dd MMM yyyy').format(_endDate)}
-Business: ${_report!.businessName}
-GSTIN: ${_report!.businessGstin.isNotEmpty ? _report!.businessGstin : 'Unregistered / Composition'}
-━━━━━━━━━━━━━━━━━━━━
-• Total Invoices: ${s.totalInvoices}
-• Taxable Turnover: ₹${s.totalTaxableValue.toStringAsFixed(2)}
-• Total Tax Liability: ₹${s.totalTaxLiability.toStringAsFixed(2)}
-  - CGST: ₹${s.totalCgst.toStringAsFixed(2)}
-  - SGST: ₹${s.totalSgst.toStringAsFixed(2)}
-  - IGST: ₹${s.totalIgst.toStringAsFixed(2)}
-• Total Invoice Value: ₹${s.totalInvoiceValue.toStringAsFixed(2)}
-• B2B Invoices: ${_report!.b2bInvoices.length}
-• HSN Categories: ${_report!.hsnSummary.length}
-━━━━━━━━━━━━━━━━━━━━
-Generated via JOYN ERP''';
-
-    Share.share(text, subject: 'GSTR-1 Tax Return Summary');
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -131,10 +107,31 @@ Generated via JOYN ERP''';
             onPressed: _selectDateRange,
           ),
           if (_report != null)
-            IconButton(
-              tooltip: 'Share Summary',
-              icon: const Icon(Icons.share_outlined, color: Color(0xFF64748B)),
-              onPressed: _shareGstr1Summary,
+            ...ReportExportService.buildAppBarActions(
+              context: context,
+              title: 'GSTR-1 Outward Supplies',
+              periodLabel: '${DateFormat('dd MMM yy').format(_startDate)} - ${DateFormat('dd MMM yy').format(_endDate)}',
+              businessName: _report!.businessName,
+              summaryStats: {
+                'GSTIN': _report!.businessGstin.isNotEmpty ? _report!.businessGstin : 'Unregistered',
+                'Total Invoices': '${_report!.summary.totalInvoices}',
+                'Taxable Turnover': '₹${_report!.summary.totalTaxableValue.toStringAsFixed(2)}',
+                'Total Tax': '₹${_report!.summary.totalTaxLiability.toStringAsFixed(2)}',
+              },
+              tableHeaders: const ['Invoice No', 'Date', 'Party Name', 'Party GSTIN', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total'],
+              tableRows: _report!.b2bInvoices
+                  .map((b) => [
+                        'INV-${b.invoiceNo}',
+                        b.date,
+                        b.customerName,
+                        b.customerGstin,
+                        '₹${b.taxableValue.toStringAsFixed(2)}',
+                        '₹${b.cgst.toStringAsFixed(2)}',
+                        '₹${b.sgst.toStringAsFixed(2)}',
+                        '₹${b.igst.toStringAsFixed(2)}',
+                        '₹${b.totalAmount.toStringAsFixed(2)}',
+                      ])
+                  .toList(),
             ),
         ],
         bottom: TabBar(

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/report_export_service.dart';
 import '../../models/gst_report_models.dart';
 
 class Gstr3bReportScreen extends StatefulWidget {
@@ -60,35 +60,6 @@ class _Gstr3bReportScreenState extends State<Gstr3bReportScreen> {
     }
   }
 
-  void _shareSummary() {
-    if (_report == null) return;
-    final text =
-'''*GSTR-3B MONTHLY RETURN SUMMARY*
-Period: ${DateFormat('dd MMM yyyy').format(_startDate)} to ${DateFormat('dd MMM yyyy').format(_endDate)}
-━━━━━━━━━━━━━━━━━━━━
-1. OUTWARD TAX LIABILITY (SALES):
-• Taxable Turnover: ₹${_report!.outwardTaxableTurnover.toStringAsFixed(2)}
-• Total Tax Liability: ₹${_report!.totalOutwardTax.toStringAsFixed(2)}
-  - CGST: ₹${_report!.outwardCgst.toStringAsFixed(2)}
-  - SGST: ₹${_report!.outwardSgst.toStringAsFixed(2)}
-  - IGST: ₹${_report!.outwardIgst.toStringAsFixed(2)}
-
-2. ELIGIBLE INPUT TAX CREDIT (PURCHASES):
-• Taxable Purchases: ₹${_report!.itcTaxablePurchases.toStringAsFixed(2)}
-• Total Eligible ITC: ₹${_report!.totalEligibleItc.toStringAsFixed(2)}
-  - CGST ITC: ₹${_report!.itcCgst.toStringAsFixed(2)}
-  - SGST ITC: ₹${_report!.itcSgst.toStringAsFixed(2)}
-
-3. NET TAX PAYABLE / EXCESS CREDIT:
-• Status: ${_report!.status}
-• Net Tax Payable: ₹${_report!.totalNetPayable.toStringAsFixed(2)}
-• Excess ITC Carried Forward: ₹${_report!.excessItcCarriedForward.toStringAsFixed(2)}
-━━━━━━━━━━━━━━━━━━━━
-Generated via JOYN ERP''';
-
-    Share.share(text, subject: 'GSTR-3B Return Summary');
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -116,10 +87,42 @@ Generated via JOYN ERP''';
             onPressed: _selectDateRange,
           ),
           if (_report != null)
-            IconButton(
-              tooltip: 'Share',
-              icon: const Icon(Icons.share_outlined, color: Color(0xFF64748B)),
-              onPressed: _shareSummary,
+            ...ReportExportService.buildAppBarActions(
+              context: context,
+              title: 'GSTR-3B Monthly Return',
+              periodLabel: '${DateFormat('dd MMM yy').format(_startDate)} - ${DateFormat('dd MMM yy').format(_endDate)}',
+              summaryStats: {
+                'Outward Tax': '₹${_report!.totalOutwardTax.toStringAsFixed(2)}',
+                'Eligible ITC': '₹${_report!.totalEligibleItc.toStringAsFixed(2)}',
+                'Net Tax Payable': '₹${_report!.totalNetPayable.toStringAsFixed(2)}',
+              },
+              tableHeaders: const ['Section / Particulars', 'Taxable Value', 'CGST', 'SGST', 'IGST', 'Total'],
+              tableRows: [
+                [
+                  '3.1 Outward Supplies (Sales)',
+                  '₹${_report!.outwardTaxableTurnover.toStringAsFixed(2)}',
+                  '₹${_report!.outwardCgst.toStringAsFixed(2)}',
+                  '₹${_report!.outwardSgst.toStringAsFixed(2)}',
+                  '₹${_report!.outwardIgst.toStringAsFixed(2)}',
+                  '₹${_report!.totalOutwardTax.toStringAsFixed(2)}',
+                ],
+                [
+                  '4. Eligible ITC (Purchases)',
+                  '₹${_report!.itcTaxablePurchases.toStringAsFixed(2)}',
+                  '₹${_report!.itcCgst.toStringAsFixed(2)}',
+                  '₹${_report!.itcSgst.toStringAsFixed(2)}',
+                  '₹0.00',
+                  '₹${_report!.totalEligibleItc.toStringAsFixed(2)}',
+                ],
+                [
+                  '6.1 Net Tax Payable (${_report!.status})',
+                  '-',
+                  '-',
+                  '-',
+                  '-',
+                  '₹${_report!.totalNetPayable.toStringAsFixed(2)}',
+                ],
+              ],
             ),
         ],
       ),

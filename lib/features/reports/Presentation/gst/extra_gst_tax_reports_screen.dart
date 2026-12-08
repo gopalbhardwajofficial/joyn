@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/services/api_service.dart';
+import '../../../../core/services/report_export_service.dart';
 import '../../../../core/theme/joyn_colors.dart';
 import '../../../../core/theme/joyn_typography.dart';
 
@@ -130,9 +131,96 @@ class _ExtraGstTaxReportScreenState extends State<ExtraGstTaxReportScreen> {
 
   double _num(dynamic v) => (v is num) ? v.toDouble() : (double.tryParse(v?.toString() ?? '') ?? 0.0);
 
+  ({List<String> headers, List<List<String>> rows, Map<String, String> summary}) _buildExportData() {
+    if (widget.reportType == ExtraTaxReportType.gstRateBreakup) {
+      return (
+        headers: ['GST Slab', 'Lines', 'CGST', 'SGST', 'IGST', 'Output Tax', 'Input Tax'],
+        rows: _rateSummary
+            .map((r) => [
+                  '${r['label'] ?? ''}',
+                  '${r['count'] ?? 0}',
+                  _currencyFmt.format(_num(r['cgst'])),
+                  _currencyFmt.format(_num(r['sgst'])),
+                  _currencyFmt.format(_num(r['igst'])),
+                  _currencyFmt.format(_num(r['outputTax'])),
+                  _currencyFmt.format(_num(r['inputTax'])),
+                ])
+            .toList(),
+        summary: {
+          if (_businessGstin.isNotEmpty) 'GSTIN': _businessGstin,
+          'Output GST': _currencyFmt.format(_num(_summary['outputTax'])),
+          'Input GST': _currencyFmt.format(_num(_summary['inputTax'])),
+        },
+      );
+    }
+    if (widget.reportType == ExtraTaxReportType.sacReport) {
+      return (
+        headers: ['SAC Code', 'Description', 'Taxable Value', 'CGST', 'SGST', 'IGST', 'Total Value'],
+        rows: _sacSummary
+            .map((s) => [
+                  '${s['sacCode'] ?? ''}',
+                  '${s['description'] ?? ''}',
+                  _currencyFmt.format(_num(s['taxableValue'])),
+                  _currencyFmt.format(_num(s['cgst'])),
+                  _currencyFmt.format(_num(s['sgst'])),
+                  _currencyFmt.format(_num(s['igst'])),
+                  _currencyFmt.format(_num(s['totalValue'])),
+                ])
+            .toList(),
+        summary: {if (_businessGstin.isNotEmpty) 'GSTIN': _businessGstin, 'SAC Entries': '${_sacSummary.length}'},
+      );
+    }
+    if (_isTdsTcs) {
+      return (
+        headers: ['Doc No', 'Date', 'Party Name', 'Party GSTIN', 'Section', 'Gross Amount', 'TDS', 'TCS'],
+        rows: _tdsTcsEntries
+            .map((e) => [
+                  '${e['docNo'] ?? ''}',
+                  '${e['date'] ?? ''}',
+                  '${e['partyName'] ?? ''}',
+                  '${e['partyGstin'] ?? '-'}',
+                  '${e['section'] ?? '-'}',
+                  _currencyFmt.format(_num(e['grossAmount'])),
+                  _currencyFmt.format(_num(e['tdsAmount'])),
+                  _currencyFmt.format(_num(e['tcsAmount'])),
+                ])
+            .toList(),
+        summary: {
+          if (_businessGstin.isNotEmpty) 'GSTIN': _businessGstin,
+          'TCS Collected': _currencyFmt.format(_num(_summary['totalTcsCollected'])),
+          'TDS Payable': _currencyFmt.format(_num(_summary['totalTdsPayable'])),
+        },
+      );
+    }
+    return (
+      headers: ['Date', 'Type', 'Doc No', 'Party Name', 'Party GSTIN', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total'],
+      rows: _transactions
+          .map((t) => [
+                '${t['date'] ?? ''}',
+                '${t['type'] ?? ''}',
+                '${t['docNo'] ?? ''}',
+                '${t['partyName'] ?? ''}',
+                '${t['partyGstin'] ?? '-'}',
+                _currencyFmt.format(_num(t['taxableValue'])),
+                _currencyFmt.format(_num(t['cgst'])),
+                _currencyFmt.format(_num(t['sgst'])),
+                _currencyFmt.format(_num(t['igst'])),
+                _currencyFmt.format(_num(t['invoiceTotal'])),
+              ])
+          .toList(),
+      summary: {
+        if (_businessGstin.isNotEmpty) 'GSTIN': _businessGstin,
+        'Output GST': _currencyFmt.format(_num(_summary['outputTax'])),
+        'Input GST': _currencyFmt.format(_num(_summary['inputTax'])),
+        'Net Payable': _currencyFmt.format(_num(_summary['netGstPayable'])),
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rangeLabel = '${DateFormat('dd MMM yy').format(_startDate)} - ${DateFormat('dd MMM yy').format(_endDate)}';
+    final exportData = _buildExportData();
 
     return Scaffold(
       backgroundColor: JoynColors.background,
@@ -141,8 +229,15 @@ class _ExtraGstTaxReportScreenState extends State<ExtraGstTaxReportScreen> {
         elevation: 0,
         title: Text(_title, style: JoynTypography.bodyLarge.copyWith(fontWeight: FontWeight.w700)),
         actions: [
+          ...ReportExportService.buildAppBarActions(
+            context: context,
+            title: _title,
+            periodLabel: rangeLabel,
+            summaryStats: exportData.summary,
+            tableHeaders: exportData.headers,
+            tableRows: exportData.rows,
+          ),
           IconButton(icon: const Icon(Icons.date_range_rounded), onPressed: _pickDateRange),
-          IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _loadData),
         ],
       ),
       body: Column(
