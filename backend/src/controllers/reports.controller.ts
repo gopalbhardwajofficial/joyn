@@ -2402,10 +2402,10 @@ export async function getGstTransactionsReportHandler(req: FastifyRequest, reply
     const { startStr, endStr } = getDateWindow(req.query);
 
     const [bizRes, salesRes, purchasesRes, itemsRes] = await Promise.all([
-      pool.query(`SELECT state, gstin FROM business_profile WHERE id = $1 LIMIT 1`, [businessId]),
+      pool.query(`SELECT state, gst_number FROM business_profile WHERE id = $1 LIMIT 1`, [businessId]),
       pool.query(
         `SELECT so.id, so.invoice_no, so.date, so.customer_name, so.state_of_supply,
-                so.items_json, so.total_amount, p.gst_no as party_gstin
+                so.items_json, so.total_amount, p.gst_number as party_gstin
          FROM sales_orders so
          LEFT JOIN parties p ON so.party_id = p.id
          WHERE so.business_id = $1 AND so.date >= $2 AND so.date <= $3
@@ -2414,7 +2414,7 @@ export async function getGstTransactionsReportHandler(req: FastifyRequest, reply
       ),
       pool.query(
         `SELECT po.id, po.order_no, po.date, po.party_name, po.items_json,
-                po.total_amount, p.gst_no as party_gstin
+                po.total_amount, p.gst_number as party_gstin
          FROM purchase_orders po
          LEFT JOIN parties p ON po.party_id = p.id
          WHERE po.business_id = $1 AND po.date >= $2 AND po.date <= $3
@@ -2581,7 +2581,7 @@ export async function getGstTransactionsReportHandler(req: FastifyRequest, reply
     return reply.send({
       success: true,
       dateRange: { start: startStr, end: endStr },
-      businessGstin: bizRes.rows[0]?.gstin || '',
+      businessGstin: bizRes.rows[0]?.gst_number || '',
       summary: {
         totalTransactions: transactions.length,
         outputTax: parseFloat(outputTax.toFixed(2)),
@@ -2613,9 +2613,9 @@ export async function getTdsTcsReportHandler(req: FastifyRequest, reply: Fastify
     const { startStr, endStr } = getDateWindow(req.query);
 
     const [bizRes, salesRes, purchasesRes] = await Promise.all([
-      pool.query(`SELECT business_name, gstin FROM business_profile WHERE id = $1 LIMIT 1`, [businessId]),
+      pool.query(`SELECT business_name, gst_number FROM business_profile WHERE id = $1 LIMIT 1`, [businessId]),
       pool.query(
-        `SELECT so.id, so.invoice_no, so.date, so.customer_name, so.total_amount, so.items_json, p.gst_no
+        `SELECT so.id, so.invoice_no, so.date, so.customer_name, so.total_amount, so.items_json, p.gst_number
          FROM sales_orders so
          LEFT JOIN parties p ON so.party_id = p.id
          WHERE so.business_id = $1 AND so.date >= $2 AND so.date <= $3
@@ -2623,7 +2623,7 @@ export async function getTdsTcsReportHandler(req: FastifyRequest, reply: Fastify
         [businessId, startStr, endStr]
       ),
       pool.query(
-        `SELECT po.id, po.order_no, po.date, po.party_name, po.total_amount, po.items_json, p.gst_no
+        `SELECT po.id, po.order_no, po.date, po.party_name, po.total_amount, po.items_json, p.gst_number
          FROM purchase_orders po
          LEFT JOIN parties p ON po.party_id = p.id
          WHERE po.business_id = $1 AND po.date >= $2 AND po.date <= $3
@@ -2643,7 +2643,7 @@ export async function getTdsTcsReportHandler(req: FastifyRequest, reply: Fastify
         docNo: `INV-${s.invoice_no}`,
         date: s.date ? new Date(s.date).toISOString().split('T')[0] : startStr,
         partyName: s.customer_name || 'Customer',
-        partyGstin: s.gst_no || '',
+        partyGstin: s.gst_number || '',
         grossAmount: amt,
         tcsAmount: parseFloat(tcsAmt.toFixed(2)),
         tdsAmount: parseFloat(tdsAmt.toFixed(2)),
@@ -2661,7 +2661,7 @@ export async function getTdsTcsReportHandler(req: FastifyRequest, reply: Fastify
         docNo: `PO-${p.order_no}`,
         date: p.date ? new Date(p.date).toISOString().split('T')[0] : startStr,
         partyName: p.party_name || 'Vendor',
-        partyGstin: p.gst_no || '',
+        partyGstin: p.gst_number || '',
         grossAmount: amt,
         tcsAmount: parseFloat(tcsAmt.toFixed(2)),
         tdsAmount: parseFloat(tdsAmt.toFixed(2)),
@@ -2681,7 +2681,7 @@ export async function getTdsTcsReportHandler(req: FastifyRequest, reply: Fastify
       success: true,
       dateRange: { start: startStr, end: endStr },
       businessName: bizRes.rows[0]?.business_name || '',
-      businessGstin: bizRes.rows[0]?.gstin || '',
+      businessGstin: bizRes.rows[0]?.gst_number || '',
       summary: {
         totalTcsCollected: parseFloat(totalTcsCollected.toFixed(2)),
         totalTcsReceivable: parseFloat(totalTcsReceivable.toFixed(2)),
