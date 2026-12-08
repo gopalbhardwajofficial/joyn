@@ -487,6 +487,9 @@ class _SaleOrdersListScreenState extends State<SaleOrdersListScreen>
                       child: OrderListHeader(
                         title: 'Sales',
                         subtitle: subtitle,
+                        onBack: Navigator.of(context).canPop()
+                            ? () => context.pop()
+                            : null,
                         onSort: _showSortSheet,
                         onFilterSettings: () =>
                             showOrderFilterSettings(context, _filters),

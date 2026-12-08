@@ -236,6 +236,135 @@ export async function createPurchaseOrderHandler(req: FastifyRequest, reply: Fas
   }
 }
 
+export async function updatePurchaseOrderHandler(req: FastifyRequest, reply: FastifyReply) {
+  const pool = getDbPool();
+  const client = await pool.connect();
+
+  try {
+    const access = (req as any).businessAccess;
+    const activeBusinessId = access?.businessId || (req.headers['x-business-id'] as string);
+    const { id } = req.params as { id: string };
+    const targetId = toDeterministicUuid(id);
+
+    if (!activeBusinessId) {
+      client.release();
+      return reply.status(400).send({ success: false, message: 'Business ID is required.' });
+    }
+
+    const { orderNo, date, dueDate, partyName, partyId, items, totalAmount } = req.body as any;
+
+    await client.query('BEGIN');
+
+    const existingRes = await client.query(
+      `SELECT * FROM purchase_orders WHERE id = $1 AND business_id = $2 LIMIT 1`,
+      [targetId, activeBusinessId]
+    );
+
+    if (existingRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      client.release();
+      return reply.status(404).send({ success: false, message: 'Purchase order not found.' });
+    }
+
+    // 1. Reverse stock addition for previous items
+    const rawOldItems = existingRes.rows[0].items_json;
+    const oldItems: any[] = typeof rawOldItems === 'string' ? JSON.parse(rawOldItems) : (rawOldItems || []);
+    for (const item of oldItems) {
+      const qty = parseInt(item.qty || item.quantity || 0, 10);
+      if (qty <= 0) continue;
+      const validItemId = toValidUuidOrNull(item.id || item.itemId);
+      const itemName = item.itemName || item.name;
+      if (validItemId) {
+        await client.query(
+          `UPDATE items SET stock = GREATEST(0, stock - $1), updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND business_id = $3`,
+          [qty, validItemId, activeBusinessId]
+        );
+      } else if (itemName) {
+        await client.query(
+          `UPDATE items SET stock = GREATEST(0, stock - $1), updated_at = CURRENT_TIMESTAMP WHERE LOWER(TRIM(name)) = LOWER(TRIM($2)) AND business_id = $3`,
+          [qty, String(itemName), activeBusinessId]
+        );
+      }
+    }
+
+    const parsedItems = Array.isArray(items) ? items : (typeof items === 'string' ? JSON.parse(items) : oldItems);
+    const parsedTotal = totalAmount !== undefined ? parseFloat(totalAmount || 0) : parseFloat(existingRes.rows[0].total_amount || 0);
+    const orderDate = date ? getIstDateString(date) : getIstDateString(existingRes.rows[0].date);
+    const orderDueDate = dueDate !== undefined
+      ? (dueDate ? getIstDateString(dueDate) : null)
+      : (existingRes.rows[0].due_date ? getIstDateString(existingRes.rows[0].due_date) : null);
+    const validPartyId = partyId !== undefined ? toValidUuidOrNull(partyId) : existingRes.rows[0].party_id;
+
+    const updateRes = await client.query(
+      `UPDATE purchase_orders SET
+        order_no = COALESCE($1, order_no),
+        date = $2,
+        due_date = $3,
+        party_name = COALESCE($4, party_name),
+        party_id = $5,
+        items_json = $6,
+        total_amount = $7,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $8 AND business_id = $9
+      RETURNING *`,
+      [
+        orderNo !== undefined ? parseInt(orderNo, 10) : null,
+        orderDate,
+        orderDueDate,
+        partyName ?? null,
+        validPartyId,
+        JSON.stringify(parsedItems),
+        parsedTotal,
+        targetId,
+        activeBusinessId,
+      ]
+    );
+
+    // 2. Increment stock for updated items
+    for (const item of parsedItems) {
+      const qty = parseInt(item.qty || item.quantity || 0, 10);
+      if (qty <= 0) continue;
+      const validItemId = toValidUuidOrNull(item.id || item.itemId);
+      const itemName = item.itemName || item.name;
+      if (validItemId) {
+        await client.query(
+          `UPDATE items SET stock = stock + $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND business_id = $3`,
+          [qty, validItemId, activeBusinessId]
+        );
+      } else if (itemName) {
+        await client.query(
+          `UPDATE items SET stock = stock + $1, updated_at = CURRENT_TIMESTAMP WHERE LOWER(TRIM(name)) = LOWER(TRIM($2)) AND business_id = $3`,
+          [qty, String(itemName), activeBusinessId]
+        );
+      }
+    }
+
+    await client.query('COMMIT');
+    client.release();
+
+    const updatedOrder = updateRes.rows[0];
+    return reply.send({
+      success: true,
+      message: 'Purchase order updated successfully',
+      order: {
+        id: updatedOrder.id,
+        orderNo: updatedOrder.order_no,
+        date: getIstDateString(updatedOrder.date),
+        dueDate: updatedOrder.due_date ? getIstDateString(updatedOrder.due_date) : null,
+        totalAmount: parseFloat(updatedOrder.total_amount),
+        partyName: updatedOrder.party_name,
+        partyId: updatedOrder.party_id,
+        items: parsedItems,
+      },
+    });
+  } catch (error: any) {
+    await client.query('ROLLBACK');
+    client.release();
+    console.error('Update Purchase Order Error:', error);
+    return reply.status(500).send({ success: false, message: error?.message || 'Failed to update purchase order.' });
+  }
+}
+
 export async function deletePurchaseOrderHandler(req: FastifyRequest, reply: FastifyReply) {
   const pool = getDbPool();
   const client = await pool.connect();

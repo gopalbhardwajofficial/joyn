@@ -407,6 +407,28 @@ class ApiService {
     }
   }
 
+  /// Update Sale Order in Backend
+  static Future<Map<String, dynamic>> updateSaleOrder(String id, Map<String, dynamic> saleData, [String? businessId]) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/sales/orders/$id'),
+            headers: headers,
+            body: jsonEncode(saleData),
+          )
+          .timeout(const Duration(seconds: 12));
+
+      final body = jsonDecode(response.body);
+      if (response.statusCode == 404 && body is Map<String, dynamic>) {
+        body['notFound'] = true;
+      }
+      return body;
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to update sales invoice on cloud backend.'};
+    }
+  }
+
   /// Phase 3: Fetch Purchase Orders from Backend
   static Future<Map<String, dynamic>> fetchPurchaseOrders([String? businessId]) async {
     try {
@@ -440,6 +462,28 @@ class ApiService {
       return jsonDecode(response.body);
     } catch (e) {
       return {'success': false, 'message': 'Failed to sync purchase order to cloud backend.'};
+    }
+  }
+
+  /// Update Purchase Order in Backend
+  static Future<Map<String, dynamic>> updatePurchaseOrder(String id, Map<String, dynamic> purchaseData, [String? businessId]) async {
+    try {
+      final headers = await _getHeaders(businessId);
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/purchases/orders/$id'),
+            headers: headers,
+            body: jsonEncode(purchaseData),
+          )
+          .timeout(const Duration(seconds: 12));
+
+      final body = jsonDecode(response.body);
+      if (response.statusCode == 404 && body is Map<String, dynamic>) {
+        body['notFound'] = true;
+      }
+      return body;
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to update purchase order on cloud backend.'};
     }
   }
 

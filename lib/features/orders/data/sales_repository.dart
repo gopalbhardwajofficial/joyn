@@ -695,7 +695,7 @@ class SalesRepository {
           await db.insert('sales_orders', o.toDb(),
               conflictAlgorithm: ConflictAlgorithm.replace);
         }
-        return cloudOrders;
+        return getSaleOrders();
       }
     } catch (e) {
       debugPrint('⚠️ Error syncing sale orders from cloud: $e');
@@ -717,6 +717,22 @@ class SalesRepository {
         where: 'id = ?', whereArgs: [order.id]);
 
     await _updateInventoryForSale(order.items);
+
+    // Cloud Sync to Backend API
+    final apiPayload = order.toApiJson();
+    try {
+      var res = await ApiService.updateSaleOrder(order.id, apiPayload);
+      if (res['notFound'] == true) {
+        res = await ApiService.createSaleOrder(apiPayload);
+      }
+      if (res['success'] == true) {
+        debugPrint('✅ Sales invoice #${order.invoiceNo} updated on cloud backend.');
+      } else {
+        debugPrint('⚠️ Failed to sync updated sale order: ${res['message']}');
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error syncing updated sale order: $e');
+    }
   }
 
   Future<void> deleteSaleOrder(String id) async {
@@ -1071,7 +1087,7 @@ class SalesRepository {
             await db.insert('purchase_orders', o.toDb(), conflictAlgorithm: ConflictAlgorithm.replace);
           }
         }
-        return cloudOrders;
+        return getPurchaseOrders();
       }
     } catch (e) {
       debugPrint('⚠️ Error syncing purchase orders from cloud: $e');
@@ -1093,6 +1109,22 @@ class SalesRepository {
         where: 'id = ?', whereArgs: [order.id]);
 
     await _updateInventoryForPurchase(order.items);
+
+    // Cloud Sync to Backend API
+    final apiPayload = order.toApiJson();
+    try {
+      var res = await ApiService.updatePurchaseOrder(order.id, apiPayload);
+      if (res['notFound'] == true) {
+        res = await ApiService.createPurchaseOrder(apiPayload);
+      }
+      if (res['success'] == true) {
+        debugPrint('✅ Purchase order #${order.orderNo} updated on cloud backend.');
+      } else {
+        debugPrint('⚠️ Failed to sync updated purchase order: ${res['message']}');
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error syncing updated purchase order: $e');
+    }
   }
 
   Future<void> deletePurchaseOrder(String id) async {

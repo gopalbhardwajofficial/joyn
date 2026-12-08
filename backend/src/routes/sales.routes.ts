@@ -3,6 +3,7 @@ import {
   getSalesOrdersHandler,
   getSaleOrderByIdHandler,
   createSaleOrderHandler,
+  updateSaleOrderHandler,
   deleteSaleOrderHandler
 } from '../controllers/sales.controller.js';
 import {
@@ -30,5 +31,6 @@ export async function salesRoutes(fastify: FastifyInstance) {
   fastify.get('/orders/:id/pdf', getSalesInvoicePdfHandler);
   fastify.get('/orders/:id/whatsapp-share', getWhatsAppShareLinkHandler);
   fastify.post('/orders', createSaleOrderHandler);
+  fastify.put('/orders/:id', updateSaleOrderHandler);
   fastify.delete('/orders/:id', deleteSaleOrderHandler);
 }
