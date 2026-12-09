@@ -500,10 +500,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         ),
                       ],
                     ),
-                    child: Image.asset(
-                      'assets/bell.png',
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
+                    child: const Icon(
+                      Icons.notifications_none_rounded,
+                      size: 22,
+                      color: JoynColors.primary,
                     ),
                   ),
                   if (_unreadNotifications > 0)
@@ -553,10 +553,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ),
                   ],
                 ),
-                child: Image.asset(
-                  'assets/shop.png',
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.high,
+                child: const Icon(
+                  Icons.storefront_rounded,
+                  size: 22,
+                  color: JoynColors.primary,
                 ),
               ),
             ),
