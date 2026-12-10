@@ -179,10 +179,28 @@ class SalesRepository {
     return db;
   }
 
+  Future<String> _activeBusinessId([String? explicitBusinessId]) async {
+    if (explicitBusinessId != null && explicitBusinessId.isNotEmpty) {
+      return explicitBusinessId;
+    }
+    return (await ApiService.getActiveBusinessId()) ?? '';
+  }
+
+  Map<String, dynamic> _withBiz(Map<String, dynamic> row, String bizId) => {
+    ...row,
+    'businessId': bizId,
+  };
+
   // ============ PARTIES ============
   Future<List<PartyModel>> getParties() async {
     final db = await _readyDb();
-    final maps = await db.query('parties', orderBy: 'name ASC');
+    final bizId = await _activeBusinessId();
+    final maps = await db.query(
+      'parties',
+      where: 'businessId = ?',
+      whereArgs: [bizId],
+      orderBy: 'name ASC',
+    );
     final rawList = maps.map((map) => PartyModel.fromDb(map)).toList();
 
     // Deduplicate in memory by lowercase trimmed name so UI NEVER sees duplicates
@@ -239,14 +257,14 @@ class SalesRepository {
       );
       await db.update(
         'parties',
-        merged.toDb(),
+        _withBiz(merged.toDb(), await _activeBusinessId()),
         where: 'id = ?',
         whereArgs: [existingId],
       );
     } else {
       await db.insert(
         'parties',
-        party.toDb(),
+        _withBiz(party.toDb(), await _activeBusinessId()),
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
@@ -254,13 +272,14 @@ class SalesRepository {
 
   Future<void> insertParty(PartyModel party) async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
 
-    // Check if party with same ID or same Name already exists in SQLite
+    // Check if party with same ID or same Name already exists in SQLite for this business
     final cleanName = party.name.trim().toLowerCase();
     final existing = await db.query(
       'parties',
-      where: 'id = ? OR (LOWER(TRIM(name)) = ? AND ? != "")',
-      whereArgs: [party.id, cleanName, party.name.trim()],
+      where: '(id = ? OR (LOWER(TRIM(name)) = ? AND ? != "")) AND businessId = ?',
+      whereArgs: [party.id, cleanName, party.name.trim(), bizId],
       limit: 1,
     );
 
@@ -288,10 +307,10 @@ class SalesRepository {
     );
 
     if (existing.isNotEmpty) {
-      await db.update('parties', partyToSave.toDb(),
+      await db.update('parties', _withBiz(partyToSave.toDb(), bizId),
           where: 'id = ?', whereArgs: [targetId]);
     } else {
-      await db.insert('parties', partyToSave.toDb(),
+      await db.insert('parties', _withBiz(partyToSave.toDb(), bizId),
           conflictAlgorithm: ConflictAlgorithm.replace);
     }
 
@@ -394,7 +413,13 @@ class SalesRepository {
   // ============ ITEMS ============
   Future<List<InventoryItemModel>> getItems() async {
     final db = await _readyDb();
-    final maps = await db.query('items', orderBy: 'name ASC');
+    final bizId = await _activeBusinessId();
+    final maps = await db.query(
+      'items',
+      where: 'businessId = ?',
+      whereArgs: [bizId],
+      orderBy: 'name ASC',
+    );
     return maps.map((map) => InventoryItemModel.fromDb(map)).toList();
   }
 
@@ -481,7 +506,8 @@ class SalesRepository {
       itemCode: itemCode,
     );
 
-    await db.insert('items', itemToSave.toDb(),
+    final bizId = await _activeBusinessId();
+    await db.insert('items', _withBiz(itemToSave.toDb(), bizId),
         conflictAlgorithm: ConflictAlgorithm.replace);
 
     final apiPayload = _buildItemApiPayload(itemToSave,
@@ -521,12 +547,12 @@ class SalesRepository {
             itemNumber: remoteNum,
             itemCode: remoteCode,
           );
-          await db.insert('items', itemToSave.toDb(),
+          await db.insert('items', _withBiz(itemToSave.toDb(), bizId),
               conflictAlgorithm: ConflictAlgorithm.replace);
         } else if (remoteNum != itemNum || remoteCode != itemCode) {
           itemToSave = itemToSave.copyWith(
               itemNumber: remoteNum, itemCode: remoteCode);
-          await db.update('items', itemToSave.toDb(),
+          await db.update('items', _withBiz(itemToSave.toDb(), bizId),
               where: 'id = ?', whereArgs: [itemToSave.id]);
         }
       } else {
@@ -543,7 +569,8 @@ class SalesRepository {
 
   Future<void> updateItem(InventoryItemModel item) async {
     final db = await _readyDb();
-    await db.update('items', item.toDb(),
+    final bizId = await _activeBusinessId();
+    await db.update('items', _withBiz(item.toDb(), bizId),
         where: 'id = ?', whereArgs: [item.id]);
 
     final apiPayload = _buildItemApiPayload(item);
@@ -593,7 +620,13 @@ class SalesRepository {
 
   Future<List<SaleOrderModel>> getSaleOrders() async {
     final db = await _readyDb();
-    final maps = await db.query('sales_orders', orderBy: 'createdAt DESC');
+    final bizId = await _activeBusinessId();
+    final maps = await db.query(
+      'sales_orders',
+      where: 'businessId = ?',
+      whereArgs: [bizId],
+      orderBy: 'createdAt DESC',
+    );
     return maps.map((map) => SaleOrderModel.fromDb(map)).toList();
   }
 
@@ -601,6 +634,7 @@ class SalesRepository {
   Future<List<SaleOrderModel>> getSaleOrdersForParty(
       String partyId, String partyName) async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
     final nameKey = partyName.trim().toLowerCase();
     final List<Map<String, Object?>> maps;
 
@@ -609,8 +643,8 @@ class SalesRepository {
       maps = await db.query(
         'sales_orders',
         where:
-        'partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(customerName)) = ?)',
-        whereArgs: [partyId, nameKey],
+        'businessId = ? AND (partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(customerName)) = ?))',
+        whereArgs: [bizId, partyId, nameKey],
         orderBy: 'createdAt DESC',
       );
       debugPrint('🔎 getSaleOrdersForParty("$partyId","$partyName") → ${maps.length} rows');
@@ -620,8 +654,8 @@ class SalesRepository {
       try {
         final fallback = await db.query(
           'sales_orders',
-          where: 'TRIM(LOWER(customerName)) = ?',
-          whereArgs: [nameKey],
+          where: 'businessId = ? AND TRIM(LOWER(customerName)) = ?',
+          whereArgs: [bizId, nameKey],
           orderBy: 'createdAt DESC',
         );
         debugPrint('🔎 Sale fallback → ${fallback.length} rows');
@@ -649,15 +683,19 @@ class SalesRepository {
 
   Future<int> getNextInvoiceNo() async {
     final db = await _readyDb();
-    final result =
-    await db.rawQuery('SELECT MAX(invoiceNo) as maxNo FROM sales_orders');
+    final bizId = await _activeBusinessId();
+    final result = await db.rawQuery(
+      'SELECT MAX(invoiceNo) as maxNo FROM sales_orders WHERE businessId = ?',
+      [bizId],
+    );
     final maxNo = (result.first['maxNo'] as int?) ?? 0;
     return maxNo + 1;
   }
 
   Future<void> insertSaleOrder(SaleOrderModel order) async {
     final db = await _readyDb();
-    await db.insert('sales_orders', order.toDb(),
+    final bizId = await _activeBusinessId();
+    await db.insert('sales_orders', _withBiz(order.toDb(), bizId),
         conflictAlgorithm: ConflictAlgorithm.replace);
     await _updateInventoryForSale(order.items);
 
@@ -691,8 +729,9 @@ class SalesRepository {
             .map((o) => SaleOrderModel.fromApi(o as Map<String, dynamic>))
             .where((o) => !pendingDeleted.contains(o.id))
             .toList();
+        final bizId = await _activeBusinessId(businessId);
         for (final o in cloudOrders) {
-          await db.insert('sales_orders', o.toDb(),
+          await db.insert('sales_orders', _withBiz(o.toDb(), bizId),
               conflictAlgorithm: ConflictAlgorithm.replace);
         }
         return getSaleOrders();
@@ -713,7 +752,8 @@ class SalesRepository {
       await _reverseInventoryForSale(oldOrder.items);
     }
 
-    await db.update('sales_orders', order.toDb(),
+    final bizId = await _activeBusinessId();
+    await db.update('sales_orders', _withBiz(order.toDb(), bizId),
         where: 'id = ?', whereArgs: [order.id]);
 
     await _updateInventoryForSale(order.items);
@@ -793,18 +833,19 @@ class SalesRepository {
   // ============ PAYMENTS ============
   Future<List<PaymentModel>> getPaymentsForParty(String partyId, [String? partyName]) async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
     final nameKey = (partyName ?? '').trim().toLowerCase();
     if (nameKey.isNotEmpty) {
       final maps = await db.query(
         'payments',
-        where: 'partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(partyName)) = ?)',
-        whereArgs: [partyId, nameKey],
+        where: 'businessId = ? AND (partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(partyName)) = ?))',
+        whereArgs: [bizId, partyId, nameKey],
         orderBy: 'createdAt DESC',
       );
       return maps.map((map) => PaymentModel.fromDb(map)).toList();
     }
     final maps = await db.query('payments',
-        where: 'partyId = ?', whereArgs: [partyId], orderBy: 'createdAt DESC');
+        where: 'businessId = ? AND partyId = ?', whereArgs: [bizId, partyId], orderBy: 'createdAt DESC');
     return maps.map((map) => PaymentModel.fromDb(map)).toList();
   }
 
@@ -819,15 +860,19 @@ class SalesRepository {
 
   Future<int> getNextReceiptNo() async {
     final db = await _readyDb();
-    final result =
-    await db.rawQuery('SELECT MAX(receiptNo) as maxNo FROM payments');
+    final bizId = await _activeBusinessId();
+    final result = await db.rawQuery(
+      'SELECT MAX(receiptNo) as maxNo FROM payments WHERE businessId = ?',
+      [bizId],
+    );
     final maxNo = (result.first['maxNo'] as int?) ?? 0;
     return maxNo + 1;
   }
 
   Future<void> insertPayment(PaymentModel payment) async {
     final db = await _readyDb();
-    await db.insert('payments', payment.toDb(),
+    final bizId = await _activeBusinessId();
+    await db.insert('payments', _withBiz(payment.toDb(), bizId),
         conflictAlgorithm: ConflictAlgorithm.replace);
 
     // Cloud Sync to Backend API with offline queueing
@@ -860,8 +905,9 @@ class SalesRepository {
             .map((p) => PaymentModel.fromApi(p as Map<String, dynamic>))
             .where((p) => !pendingDeleted.contains(p.id))
             .toList();
+        final bizId = await _activeBusinessId(businessId);
         for (final p in cloudPayments) {
-          await db.insert('payments', p.toDb(),
+          await db.insert('payments', _withBiz(p.toDb(), bizId),
               conflictAlgorithm: ConflictAlgorithm.replace);
         }
         return cloudPayments;
@@ -956,7 +1002,13 @@ class SalesRepository {
   // ============ PURCHASE ORDERS ============
   Future<List<PurchaseOrderModel>> getPurchaseOrders() async {
     final db = await _readyDb();
-    final maps = await db.query('purchase_orders', orderBy: 'createdAt DESC');
+    final bizId = await _activeBusinessId();
+    final maps = await db.query(
+      'purchase_orders',
+      where: 'businessId = ?',
+      whereArgs: [bizId],
+      orderBy: 'createdAt DESC',
+    );
     return maps.map((map) => PurchaseOrderModel.fromDb(map)).toList();
   }
 
@@ -964,6 +1016,7 @@ class SalesRepository {
   Future<List<PurchaseOrderModel>> getPurchaseOrdersForParty(
       String partyId, String partyName) async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
     final nameKey = partyName.trim().toLowerCase();
 
     List<Map<String, dynamic>> maps = [];
@@ -971,16 +1024,16 @@ class SalesRepository {
       maps = await db.query(
         'purchase_orders',
         where:
-        'partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(partyName)) = ?)',
-        whereArgs: [partyId, nameKey],
+        'businessId = ? AND (partyId = ? OR (COALESCE(partyId, "") = "" AND TRIM(LOWER(partyName)) = ?))',
+        whereArgs: [bizId, partyId, nameKey],
         orderBy: 'createdAt DESC',
       );
     } catch (e) {
       try {
         maps = await db.query(
           'purchase_orders',
-          where: 'TRIM(LOWER(partyName)) = ?',
-          whereArgs: [nameKey],
+          where: 'businessId = ? AND TRIM(LOWER(partyName)) = ?',
+          whereArgs: [bizId, nameKey],
           orderBy: 'createdAt DESC',
         );
       } catch (e2) {
@@ -1041,7 +1094,8 @@ class SalesRepository {
 
   Future<void> insertPurchaseOrder(PurchaseOrderModel order) async {
     final db = await _readyDb();
-    await db.insert('purchase_orders', order.toDb(),
+    final bizId = await _activeBusinessId();
+    await db.insert('purchase_orders', _withBiz(order.toDb(), bizId),
         conflictAlgorithm: ConflictAlgorithm.replace);
     await _updateInventoryForPurchase(order.items);
 
@@ -1075,16 +1129,17 @@ class SalesRepository {
             .map((o) => PurchaseOrderModel.fromApi(o as Map<String, dynamic>))
             .where((o) => !pendingDeleted.contains(o.id))
             .toList();
+        final bizId = await _activeBusinessId(businessId);
         for (final o in cloudOrders) {
           final existing = await db.rawQuery(
-            'SELECT id FROM purchase_orders WHERE id = ? OR orderNo = ? OR (TRIM(LOWER(partyName)) = ? AND totalAmount = ? AND date = ?) LIMIT 1',
-            [o.id, o.orderNo, o.partyName.trim().toLowerCase(), o.totalAmount, o.date],
+            'SELECT id FROM purchase_orders WHERE businessId = ? AND (id = ? OR orderNo = ? OR (TRIM(LOWER(partyName)) = ? AND totalAmount = ? AND date = ?)) LIMIT 1',
+            [bizId, o.id, o.orderNo, o.partyName.trim().toLowerCase(), o.totalAmount, o.date],
           );
           if (existing.isNotEmpty) {
             final oldId = existing.first['id'] as String;
-            await db.update('purchase_orders', o.toDb(), where: 'id = ?', whereArgs: [oldId]);
+            await db.update('purchase_orders', _withBiz(o.toDb(), bizId), where: 'id = ?', whereArgs: [oldId]);
           } else {
-            await db.insert('purchase_orders', o.toDb(), conflictAlgorithm: ConflictAlgorithm.replace);
+            await db.insert('purchase_orders', _withBiz(o.toDb(), bizId), conflictAlgorithm: ConflictAlgorithm.replace);
           }
         }
         return getPurchaseOrders();
@@ -1105,7 +1160,8 @@ class SalesRepository {
       await _reverseInventoryForPurchase(oldOrder.items);
     }
 
-    await db.update('purchase_orders', order.toDb(),
+    final bizId = await _activeBusinessId();
+    await db.update('purchase_orders', _withBiz(order.toDb(), bizId),
         where: 'id = ?', whereArgs: [order.id]);
 
     await _updateInventoryForPurchase(order.items);
@@ -1215,10 +1271,11 @@ class SalesRepository {
           '${month.day.toString().padLeft(2, '0')}/${month.month.toString().padLeft(2, '0')}/${month.year}';
       final monthEndStr =
           '${monthEnd.day.toString().padLeft(2, '0')}/${monthEnd.month.toString().padLeft(2, '0')}/${monthEnd.year}';
+      final bizId = await _activeBusinessId();
       try {
         final sales = await db.rawQuery(
-          'SELECT SUM(totalAmount) as total FROM sales_orders WHERE date >= ? AND date <= ?',
-          [monthStartStr, monthEndStr],
+          'SELECT SUM(totalAmount) as total FROM sales_orders WHERE businessId = ? AND date >= ? AND date <= ?',
+          [bizId, monthStartStr, monthEndStr],
         );
         result[monthName] = (sales.first['total'] as double?) ?? 0.0;
       } catch (e) {
@@ -1230,9 +1287,11 @@ class SalesRepository {
 
   Future<double> getYoullGet() async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
     try {
       final result = await db.rawQuery(
-          'SELECT SUM(totalAmount) as total FROM sales_orders WHERE paymentMode = "Credit"');
+          'SELECT SUM(totalAmount) as total FROM sales_orders WHERE businessId = ? AND paymentMode = "Credit"',
+          [bizId]);
       return (result.first['total'] as double?) ?? 0.0;
     } catch (e) {
       return 0.0;
@@ -1241,9 +1300,11 @@ class SalesRepository {
 
   Future<double> getYoullGive() async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
     try {
-      final result = await db
-          .rawQuery('SELECT SUM(totalAmount) as total FROM purchase_orders');
+      final result = await db.rawQuery(
+          'SELECT SUM(totalAmount) as total FROM purchase_orders WHERE businessId = ?',
+          [bizId]);
       return (result.first['total'] as double?) ?? 0.0;
     } catch (e) {
       return 0.0;
@@ -1252,14 +1313,15 @@ class SalesRepository {
 
   Future<double> getPurchasesThisMonth() async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
     final now = DateTime.now();
     final monthStart = '01/${now.month.toString().padLeft(2, '0')}/${now.year}';
     final monthEnd =
         '${DateTime(now.year, now.month + 1, 0).day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}';
     try {
       final result = await db.rawQuery(
-        'SELECT SUM(totalAmount) as total FROM purchase_orders WHERE date >= ? AND date <= ?',
-        [monthStart, monthEnd],
+        'SELECT SUM(totalAmount) as total FROM purchase_orders WHERE businessId = ? AND date >= ? AND date <= ?',
+        [bizId, monthStart, monthEnd],
       );
       return (result.first['total'] as double?) ?? 0.0;
     } catch (e) {
@@ -1269,9 +1331,11 @@ class SalesRepository {
 
   Future<double> getCashInHand() async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
     try {
       final cashSales = await db.rawQuery(
-          'SELECT SUM(totalAmount) as total FROM sales_orders WHERE paymentMode = "Cash"');
+          'SELECT SUM(totalAmount) as total FROM sales_orders WHERE businessId = ? AND paymentMode = "Cash"',
+          [bizId]);
       return (cashSales.first['total'] as double?) ?? 0.0;
     } catch (e) {
       return 0.0;
@@ -1280,10 +1344,14 @@ class SalesRepository {
 
   Future<Map<String, dynamic>> getInventorySummary() async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
     try {
-      final stockValue = await db
-          .rawQuery('SELECT SUM(stock * purchasePrice) as total FROM items');
-      final noOfItems = await db.rawQuery('SELECT COUNT(*) as count FROM items');
+      final stockValue = await db.rawQuery(
+          'SELECT SUM(stock * purchasePrice) as total FROM items WHERE businessId = ?',
+          [bizId]);
+      final noOfItems = await db.rawQuery(
+          'SELECT COUNT(*) as count FROM items WHERE businessId = ?',
+          [bizId]);
       return {
         'stockValue': (stockValue.first['total'] as double?) ?? 0.0,
         'noOfItems': (noOfItems.first['count'] as int?) ?? 0,
@@ -1295,9 +1363,11 @@ class SalesRepository {
 
   Future<List<Map<String, dynamic>>> getLowStockItems() async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
     try {
       return await db.rawQuery(
-          'SELECT name, stock FROM items ORDER BY stock ASC LIMIT 5');
+          'SELECT name, stock FROM items WHERE businessId = ? ORDER BY stock ASC LIMIT 5',
+          [bizId]);
     } catch (e) {
       return [];
     }
@@ -1305,8 +1375,9 @@ class SalesRepository {
 
   Future<List<Map<String, dynamic>>> getMostSellingItems() async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
     try {
-      final saleOrders = await db.query('sales_orders');
+      final saleOrders = await db.query('sales_orders', where: 'businessId = ?', whereArgs: [bizId]);
       final itemSales = <String, Map<String, double>>{};
       for (final order in saleOrders) {
         final items = jsonDecode(order['items'] as String? ?? '[]') as List;
@@ -1337,9 +1408,11 @@ class SalesRepository {
 
   Future<Map<String, dynamic>> getOpenPurchaseOrders() async {
     final db = await _readyDb();
+    final bizId = await _activeBusinessId();
     try {
       final result = await db.rawQuery(
-          'SELECT COUNT(*) as count, SUM(totalAmount) as total_amount FROM purchase_orders');
+          'SELECT COUNT(*) as count, SUM(totalAmount) as total_amount FROM purchase_orders WHERE businessId = ?',
+          [bizId]);
       return {
         'count': (result.first['count'] as int?) ?? 0,
         'amount': (result.first['total_amount'] as double?) ?? 0.0,

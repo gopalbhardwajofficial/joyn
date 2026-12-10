@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
       onDowngrade: onDatabaseDowngradeDelete,
@@ -111,6 +111,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE parties (
         id TEXT PRIMARY KEY,
+        businessId TEXT DEFAULT '',
         name TEXT NOT NULL,
         category TEXT,
         contactNumber TEXT,
@@ -134,6 +135,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE items (
         id TEXT PRIMARY KEY,
+        businessId TEXT DEFAULT '',
         name TEXT NOT NULL,
         qty INTEGER DEFAULT 0,
         sku TEXT DEFAULT '',
@@ -181,6 +183,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE sales_orders (
         id TEXT PRIMARY KEY,
+        businessId TEXT DEFAULT '',
         invoiceNo INTEGER,
         date TEXT,
         paymentMode TEXT,
@@ -203,6 +206,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE purchase_orders (
         id TEXT PRIMARY KEY,
+        businessId TEXT DEFAULT '',
         orderNo INTEGER,
         date TEXT,
         dueDate TEXT,
@@ -217,6 +221,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE payments (
         id TEXT PRIMARY KEY,
+        businessId TEXT DEFAULT '',
         receiptNo INTEGER,
         date TEXT,
         partyId TEXT,
@@ -341,6 +346,14 @@ class DatabaseHelper {
       await _tryAlter(db, "ALTER TABLE team_members ADD COLUMN inviteStatus TEXT DEFAULT 'pending'");
       await _tryAlter(db, "ALTER TABLE team_members ADD COLUMN isOnline INTEGER DEFAULT 0");
       await _tryAlter(db, "ALTER TABLE team_members ADD COLUMN lastLogoutTime TEXT");
+    }
+
+    if (oldVersion < 10) {
+      await _tryAlter(db, "ALTER TABLE parties ADD COLUMN businessId TEXT DEFAULT ''");
+      await _tryAlter(db, "ALTER TABLE items ADD COLUMN businessId TEXT DEFAULT ''");
+      await _tryAlter(db, "ALTER TABLE sales_orders ADD COLUMN businessId TEXT DEFAULT ''");
+      await _tryAlter(db, "ALTER TABLE purchase_orders ADD COLUMN businessId TEXT DEFAULT ''");
+      await _tryAlter(db, "ALTER TABLE payments ADD COLUMN businessId TEXT DEFAULT ''");
     }
   }
 

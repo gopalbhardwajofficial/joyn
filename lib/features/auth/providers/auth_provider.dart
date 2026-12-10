@@ -1183,8 +1183,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
     }
 
+    final previousBizId = await ApiService.getActiveBusinessId();
+    final isSwitchingBusiness = target != null && target.id != previousBizId;
+
     if (target != null) {
       await ApiService.saveActiveBusinessId(target.id);
+    }
+
+    if (isSwitchingBusiness) {
+      await _storage?.clearActiveBusinessData(state.businessName);
+      await DatabaseHelper().clearUserData();
     }
 
     await _storage?.setBusinessName(companyName);
@@ -1193,6 +1201,26 @@ class AuthNotifier extends StateNotifier<AuthState> {
       businessName: companyName,
       activeBusiness: target ?? state.activeBusiness,
       isLoggedIn: true,
+      ownerName: isSwitchingBusiness ? (target.ownerName.isNotEmpty ? target.ownerName : '') : state.ownerName,
+      gstNumber: isSwitchingBusiness ? target.gstNumber : state.gstNumber,
+      phone2: isSwitchingBusiness ? '' : state.phone2,
+      website: isSwitchingBusiness ? '' : state.website,
+      address: isSwitchingBusiness ? target.address : state.address,
+      city: isSwitchingBusiness ? '' : state.city,
+      pincode: isSwitchingBusiness ? '' : state.pincode,
+      description: isSwitchingBusiness ? '' : state.description,
+      hasLogo: isSwitchingBusiness ? false : state.hasLogo,
+      hasSignature: isSwitchingBusiness ? false : state.hasSignature,
+      logoImagePath: isSwitchingBusiness ? null : state.logoImagePath,
+      signatureImagePath: isSwitchingBusiness ? null : state.signatureImagePath,
+      bankName: isSwitchingBusiness ? '' : state.bankName,
+      accountNumber: isSwitchingBusiness ? '' : state.accountNumber,
+      ifscCode: isSwitchingBusiness ? '' : state.ifscCode,
+      branchName: isSwitchingBusiness ? '' : state.branchName,
+      upiId: isSwitchingBusiness ? '' : state.upiId,
+      invoiceTerms: isSwitchingBusiness ? '' : state.invoiceTerms,
+      logoUrl: isSwitchingBusiness ? null : state.logoUrl,
+      signatureUrl: isSwitchingBusiness ? null : state.signatureUrl,
     );
     await _storage?.setLoggedIn(true);
     await syncBusinessProfileFromBackend(target?.id);

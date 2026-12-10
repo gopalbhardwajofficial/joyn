@@ -8,7 +8,7 @@ export async function getPurchaseOrdersHandler(req: FastifyRequest, reply: Fasti
     const user = (req as any).user;
     const pool = getDbPool();
 
-    let activeBusinessId = (req.headers['x-business-id'] as string) || businessId;
+    let activeBusinessId = (req as any).businessAccess?.businessId || (req.headers['x-business-id'] as string) || businessId;
     if (!activeBusinessId && user?.userId) {
       const bizRes = await pool.query(
         'SELECT id FROM business_profile WHERE owner_id = $1 ORDER BY created_at ASC LIMIT 1',

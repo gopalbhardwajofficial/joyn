@@ -84,23 +84,27 @@ class _CompanySelectionScreenState
     });
   }
 
-  void _handleExistingCompanySelect(
-      BuildContext context, WidgetRef ref, String companyName, [UserBusinessModel? business]) {
+  Future<void> _handleExistingCompanySelect(
+      BuildContext context, WidgetRef ref, String companyName, [UserBusinessModel? business]) async {
     HapticFeedback.selectionClick();
     if (business != null && !business.isOwner && business.inviteStatus == 'pending') {
       _showInvitationResponseDialog(context, ref, business);
       return;
     }
-    ref.read(authProvider.notifier).selectCompany(companyName, business);
-    context.go('/dashboard');
+    await ref.read(authProvider.notifier).selectCompany(companyName, business);
+    if (context.mounted) {
+      context.go('/dashboard');
+    }
   }
 
   Future<void> _showInvitationResponseDialog(
       BuildContext context, WidgetRef ref, UserBusinessModel business) async {
     final teamMemberId = business.teamMemberId;
     if (teamMemberId == null || teamMemberId.isEmpty) {
-      ref.read(authProvider.notifier).selectCompany(business.businessName, business);
-      context.go('/dashboard');
+      await ref.read(authProvider.notifier).selectCompany(business.businessName, business);
+      if (context.mounted) {
+        context.go('/dashboard');
+      }
       return;
     }
 
