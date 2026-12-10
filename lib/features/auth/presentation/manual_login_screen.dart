@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -136,6 +137,85 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
     }
   }
 
+  Future<void> _handleAppleSignIn() async {
+    HapticFeedback.lightImpact();
+    try {
+      final appleProvider = AppleAuthProvider()
+        ..addScope('email')
+        ..addScope('name');
+
+      final UserCredential credential =
+          await FirebaseAuth.instance.signInWithProvider(appleProvider);
+      final User? appleUser = credential.user;
+      if (appleUser == null) return;
+
+      final String? idToken = await appleUser.getIdToken();
+      final String resolvedEmail = appleUser.email ??
+          credential.additionalUserInfo?.profile?['email']?.toString() ??
+          '';
+      final String? resolvedName = appleUser.displayName ??
+          credential.additionalUserInfo?.profile?['name']?.toString();
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            resolvedEmail.isNotEmpty
+                ? '${widget.isSignUp ? 'Creating account' : 'Signing in'} with $resolvedEmail...'
+                : '${widget.isSignUp ? 'Creating account' : 'Signing in'} with Apple...',
+          ),
+          duration: const Duration(milliseconds: 1500),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+
+      final res = await ref.read(authProvider.notifier).appleLoginApi(
+            appleUserId: appleUser.uid,
+            email: resolvedEmail.isNotEmpty ? resolvedEmail : null,
+            displayName: resolvedName,
+            idToken: idToken,
+            isSignUp: widget.isSignUp,
+          );
+
+      if (mounted) {
+        if (res['success'] == true) {
+          context.go('/company-selection');
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(res['message']?.toString() ?? 'Apple sign in failed. Please try again.'),
+              backgroundColor: JoynColors.error,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      if (e.code == 'canceled' || e.code == 'web-context-canceled') {
+        return;
+      }
+      debugPrint('Apple Sign In FirebaseAuthException: ${e.code} - ${e.message}');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Apple Sign-In: ${e.message ?? e.code}'),
+          backgroundColor: JoynColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      debugPrint('Apple Sign In Error: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Apple Sign-In: ${e.toString()}'),
+          backgroundColor: JoynColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -234,6 +314,20 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
                 variant: JoynButtonVariant.outlined,
                 leadingIcon: const _GoogleIcon(size: 20),
                 onPressed: _handleGoogleSignIn,
+              ),
+
+              const SizedBox(height: 12),
+
+              // Shown on both iOS & Android temporarily for UI verification; restrict to Platform.isIOS when ready.
+              JoynButton(
+                text: widget.isSignUp ? 'Sign up with Apple' : 'Continue with Apple',
+                variant: JoynButtonVariant.outlined,
+                leadingIcon: const Icon(
+                  Icons.apple_rounded,
+                  size: 22,
+                  color: JoynColors.primary,
+                ),
+                onPressed: _handleAppleSignIn,
               ),
 
               const Spacer(),

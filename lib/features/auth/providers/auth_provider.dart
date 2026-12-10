@@ -437,6 +437,76 @@ class AuthNotifier extends StateNotifier<AuthState> {
     return result;
   }
 
+  /// Apple Login / SignUp & Sync JWT Session
+  Future<Map<String, dynamic>> appleLoginApi({
+    required String appleUserId,
+    String? email,
+    String? displayName,
+    String? idToken,
+    bool isSignUp = false,
+  }) async {
+    final result = await ApiService.appleAuth(
+      appleUserId: appleUserId,
+      email: email,
+      displayName: displayName,
+      idToken: idToken,
+      mode: isSignUp ? 'signup' : 'login',
+    );
+    if (result['success'] == true) {
+      await completeLogin();
+
+      final userMap = result['user'] is Map ? Map<String, dynamic>.from(result['user']) : <String, dynamic>{};
+      final resolvedEmail = (email ?? userMap['email'] ?? '').toString();
+      final resolvedName = (displayName ?? userMap['fullName'] ?? '').toString();
+
+      await ApiService.clearActiveBusinessId();
+      await _storage?.clearUserSession();
+      await _storage?.setPhoneNumber('');
+      await DatabaseHelper().clearUserData();
+      await _storage?.setEmail(resolvedEmail);
+
+      final List<dynamic> rawBusinesses = result['businesses'] ?? [];
+      final List<UserBusinessModel> parsedBusinesses = rawBusinesses
+          .map((b) => UserBusinessModel.fromJson(Map<String, dynamic>.from(b as Map)))
+          .toList();
+
+      final List<String> userBizNames = parsedBusinesses
+          .map((b) => b.businessName)
+          .where((n) => n.isNotEmpty)
+          .toList();
+
+      await _storage?.setBusinessesList(userBizNames);
+
+      UserBusinessModel? firstBiz = parsedBusinesses.isNotEmpty ? parsedBusinesses.first : null;
+      if (firstBiz != null) {
+        await ApiService.saveActiveBusinessId(firstBiz.id);
+        await _storage?.setBusinessName(firstBiz.businessName);
+      } else {
+        await ApiService.clearActiveBusinessId();
+        await _storage?.setBusinessName('');
+      }
+
+      state = state.copyWith(
+        email: resolvedEmail,
+        phoneNumber: '',
+        userName: resolvedName,
+        createdBusinesses: userBizNames,
+        userBusinesses: parsedBusinesses,
+        clearActiveBusiness: firstBiz == null,
+        activeBusiness: firstBiz,
+        businessName: firstBiz?.businessName ?? '',
+        selectedCompany: firstBiz?.businessName,
+      );
+
+      if (firstBiz != null) {
+        await syncBusinessProfileFromBackend(firstBiz.id);
+      }
+
+      NotificationService.syncTokenWithBackend();
+    }
+    return result;
+  }
+
   /// Phase 1 API Integration: Fetch User Businesses from Backend
   Future<void> fetchUserBusinessesApi() async {
     final result = await ApiService.fetchMyBusinesses();

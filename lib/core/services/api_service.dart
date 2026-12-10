@@ -124,6 +124,40 @@ class ApiService {
     }
   }
 
+  /// Apple Authentication / Continue with Apple (via Firebase Auth)
+  static Future<Map<String, dynamic>> appleAuth({
+    required String appleUserId,
+    String? email,
+    String? displayName,
+    String? idToken,
+    String mode = 'login',
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/auth/apple'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'appleUserId': appleUserId,
+              if (email != null && email.trim().isNotEmpty) 'email': email.trim().toLowerCase(),
+              if (displayName != null && displayName.trim().isNotEmpty) 'displayName': displayName.trim(),
+              'idToken': ?idToken,
+              'mode': mode,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+
+      final data = jsonDecode(response.body);
+      final token = (data['accessToken'] ?? data['token'])?.toString();
+      if (data['success'] == true && token != null && token.isNotEmpty) {
+        await saveToken(token);
+      }
+      return data;
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
   static Future<void> logoutBackend() async {
     try {
       final headers = await _getHeaders();

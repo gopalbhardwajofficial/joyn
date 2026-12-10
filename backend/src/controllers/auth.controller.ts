@@ -355,6 +355,164 @@ export async function googleAuthHandler(req: FastifyRequest, reply: FastifyReply
   }
 }
 
+export async function appleAuthHandler(req: FastifyRequest, reply: FastifyReply) {
+  try {
+    const { appleUserId, email, displayName, idToken, mode } = req.body as {
+      appleUserId?: string;
+      email?: string;
+      displayName?: string;
+      idToken?: string;
+      mode?: string; // 'signup' | 'login'
+    };
+
+    if (!appleUserId && !email) {
+      return reply.status(400).send({ success: false, message: 'Apple user identifier or email is required.' });
+    }
+
+    const pool = getDbPool();
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS apple_user_id VARCHAR(255)`);
+
+    const cleanAppleId = (appleUserId || '').trim();
+    const cleanEmail = (email && email.trim().length > 0 ? email.trim().toLowerCase() : '') ||
+      (cleanAppleId ? `${cleanAppleId.toLowerCase()}@privaterelay.appleid.com` : '');
+
+    // 1. Lookup existing user by apple_user_id first, then by email
+    let userResult = cleanAppleId
+      ? await pool.query('SELECT * FROM users WHERE apple_user_id = $1 OR LOWER(email) = $2 LIMIT 1', [cleanAppleId, cleanEmail])
+      : await pool.query('SELECT * FROM users WHERE LOWER(email) = $1 LIMIT 1', [cleanEmail]);
+
+    let user;
+    let isNewUser = false;
+
+    if (userResult.rows.length === 0) {
+      isNewUser = true;
+      try {
+        await pool.query("UPDATE users SET phone_number = NULL WHERE phone_number = ''");
+      } catch (_) {}
+
+      const newUserRes = await pool.query(
+        `INSERT INTO users (email, full_name, phone_number, apple_user_id) VALUES ($1, $2, $3, $4) RETURNING *`,
+        [cleanEmail, (displayName && displayName.trim().length > 0) ? displayName.trim() : 'Apple User', null, cleanAppleId || null]
+      );
+      user = newUserRes.rows[0];
+    } else {
+      user = userResult.rows[0];
+      // Backfill apple_user_id or displayName if missing
+      const updatedAppleId = user.apple_user_id || cleanAppleId || null;
+      const updatedName = (displayName && displayName.trim().length > 0 && (!user.full_name || user.full_name === 'Apple User'))
+        ? displayName.trim()
+        : user.full_name;
+      if (updatedAppleId !== user.apple_user_id || updatedName !== user.full_name) {
+        const upd = await pool.query(
+          `UPDATE users SET apple_user_id = $1, full_name = $2 WHERE id = $3 RETURNING *`,
+          [updatedAppleId, updatedName, user.id]
+        );
+        user = upd.rows[0];
+      }
+    }
+
+    // 2. Issue JWT Token
+    const tokenPayload = { userId: user.id, email: user.email, phone: user.phone_number || '' };
+    const accessToken = (req.server as any).jwt.sign(tokenPayload, { expiresIn: '15d' });
+
+    // 3. Auto-link team_members & record online login
+    await ensureTeamPresenceSchema(pool);
+    await pool.query(
+      `UPDATE team_members
+       SET user_id = $1
+       WHERE LOWER(email) = $2 AND user_id IS NULL`,
+      [user.id, cleanEmail]
+    );
+    await recordTeamMemberLogin(pool, user.id, '', cleanEmail);
+
+    // 4. Fetch Owned & Member Businesses
+    const ownedRes = await pool.query(
+      `SELECT b.*, 'Owner' as user_role, true as is_owner
+       FROM business_profile b
+       WHERE b.owner_id = $1
+       ORDER BY b.created_at DESC`,
+      [user.id]
+    );
+
+    const memberRes = await pool.query(
+      `SELECT b.*, tm.id as team_member_id, COALESCE(tm.invite_status, 'accepted') as invite_status,
+              tm.name as member_name, COALESCE(r.name, 'Staff') as user_role, false as is_owner,
+              COALESCE(r.access_sales, 1) as access_sales,
+              COALESCE(r.access_purchase, 1) as access_purchase,
+              COALESCE(r.access_inventory, 1) as access_inventory,
+              COALESCE(r.access_reports, 0) as access_reports,
+              COALESCE(r.access_admin, 0) as access_admin,
+              COALESCE(r.access_party_details, 1) as access_party_details
+       FROM team_members tm
+       JOIN business_profile b ON tm.business_id = b.id
+       LEFT JOIN roles r ON tm.role_id = r.id
+       WHERE (tm.user_id = $1 OR LOWER(tm.email) = $2)
+         AND tm.is_active = 1
+         AND COALESCE(tm.invite_status, 'pending') <> 'rejected'
+       ORDER BY tm.created_at DESC`,
+      [user.id, cleanEmail]
+    );
+
+    const ownedIds = new Set(ownedRes.rows.map((r: any) => r.id));
+    const allRows = [
+      ...ownedRes.rows,
+      ...memberRes.rows.filter((r: any) => !ownedIds.has(r.id))
+    ];
+
+    return reply.send({
+      success: true,
+      isNewUser,
+      mode: mode || (isNewUser ? 'signup' : 'login'),
+      message: isNewUser ? 'Apple account created successfully' : 'Apple sign in successful',
+      accessToken,
+      user: {
+        id: user.id,
+        phoneNumber: user.phone_number || '',
+        fullName: user.full_name,
+        email: user.email,
+        createdAt: user.created_at
+      },
+      hasCreatedBusiness: allRows.length > 0,
+      businesses: allRows.map((b: any) => ({
+        id: b.id,
+        businessName: b.business_name,
+        ownerName: b.owner_name,
+        gstNumber: b.gst_number,
+        businessType: b.business_type,
+        businessCategory: b.business_category,
+        phone1: b.phone1,
+        email: b.email,
+        address: b.address,
+        state: b.state,
+        userRole: b.user_role || (b.is_owner ? 'Owner' : 'Staff'),
+        isOwner: b.is_owner === true,
+        teamMemberId: b.is_owner ? null : (b.team_member_id || null),
+        inviteStatus: b.is_owner ? 'accepted' : (b.invite_status || 'pending'),
+        permissions: b.is_owner
+          ? {
+              accessSales: true,
+              accessPurchase: true,
+              accessInventory: true,
+              accessReports: true,
+              accessAdmin: true,
+              accessPartyDetails: true
+            }
+          : {
+              accessSales: b.access_sales === 1,
+              accessPurchase: b.access_purchase === 1,
+              accessInventory: b.access_inventory === 1,
+              accessReports: b.access_reports === 1,
+              accessAdmin: b.access_admin === 1,
+              accessPartyDetails: b.access_party_details === 1
+            }
+      }))
+    });
+  } catch (error: any) {
+    console.error('Apple Auth Error:', error);
+    return reply.status(500).send({ success: false, message: error?.message || 'Apple authentication failed.' });
+  }
+}
+
 export async function logoutHandler(req: FastifyRequest, reply: FastifyReply) {
   try {
     await req.jwtVerify();
