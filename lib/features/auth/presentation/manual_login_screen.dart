@@ -23,6 +23,7 @@ class ManualLoginScreen extends ConsumerStatefulWidget {
 
 class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
   final TextEditingController _phoneController = TextEditingController();
+  bool _isSendingOtp = false;
   late final TapGestureRecognizer _termsRecognizer;
   late final TapGestureRecognizer _privacyRecognizer;
 
@@ -264,9 +265,21 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
               JoynButton(
                 text: 'Continue',
                 variant: JoynButtonVariant.filled,
+                isLoading: _isSendingOtp,
                 onPressed: () async {
+                  if (_isSendingOtp) return;
                   final rawPhone = _phoneController.text.trim();
-                  if (rawPhone.isNotEmpty) {
+                  if (rawPhone.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Please enter your 10-digit mobile number'),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                    return;
+                  }
+                  setState(() => _isSendingOtp = true);
+                  try {
                     var cleanPhone = rawPhone.replaceAll(RegExp(r'\D'), '');
                     if (cleanPhone.length == 12 && cleanPhone.startsWith('91')) {
                       cleanPhone = cleanPhone.substring(2);
@@ -276,10 +289,23 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
                       cleanPhone = cleanPhone.substring(cleanPhone.length - 10);
                     }
                     final fullPhone = cleanPhone.length == 10 ? '+91 $cleanPhone' : rawPhone;
-                    await ref.read(authProvider.notifier).sendOtpApi(fullPhone);
-                  }
-                  if (mounted) {
-                    context.push('/otp');
+                    final res = await ref.read(authProvider.notifier).sendOtpApi(fullPhone);
+                    if (!mounted) return;
+                    if (res['success'] == true) {
+                      context.push('/otp');
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(res['message']?.toString() ?? 'Failed to send OTP. Please try again.'),
+                          backgroundColor: JoynColors.error,
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    }
+                  } finally {
+                    if (mounted) {
+                      setState(() => _isSendingOtp = false);
+                    }
                   }
                 },
               ),

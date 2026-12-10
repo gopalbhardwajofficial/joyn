@@ -326,7 +326,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<Map<String, dynamic>> sendOtpApi(String phone) async {
     await setPhoneNumber(phone);
     startOtpTimer();
-    await OtpAutoFillService.instance.startListening();
+    OtpAutoFillService.instance.startListening(forceRestart: true);
     return await ApiService.sendOtp(phone);
   }
 

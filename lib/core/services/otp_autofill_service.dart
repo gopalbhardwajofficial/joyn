@@ -17,6 +17,7 @@ class OtpAutoFillService {
 
   final StreamController<String> _otpController = StreamController<String>.broadcast();
   String? _pendingOtp;
+  bool _isListening = false;
 
   Stream<String> get otpStream => _otpController.stream;
 
@@ -46,7 +47,9 @@ class OtpAutoFillService {
     return null;
   }
 
-  Future<void> startListening() async {
+  Future<void> startListening({bool forceRestart = false}) async {
+    if (_isListening && !forceRestart) return;
+    _isListening = true;
     _pendingOtp = null;
     try {
       if (!kIsWeb && Platform.isAndroid) {
@@ -64,6 +67,7 @@ class OtpAutoFillService {
   }
 
   Future<void> stopListening() async {
+    _isListening = false;
     try {
       if (!kIsWeb && Platform.isAndroid) {
         await _channel.invokeMethod('stopSmsUserConsent');
