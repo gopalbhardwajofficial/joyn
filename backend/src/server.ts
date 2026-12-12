@@ -38,6 +38,16 @@ import { testDbConnection } from './db/connection.js';
 
 const fastify = Fastify({ logger: true });
 
+// Permanently redirect root domain joynonline.in / www.joynonline.in to https://joynonline.com
+// Leaves api.joynonline.in, other subdomains, and localhost completely unaffected.
+fastify.addHook('onRequest', async (request, reply) => {
+  const rawHost = (request.headers.host || '').toLowerCase();
+  const hostname = rawHost.split(':')[0].trim();
+  if (hostname === 'joynonline.in' || hostname === 'www.joynonline.in') {
+    return reply.redirect(`https://joynonline.com${request.url}`, 301);
+  }
+});
+
 // Allow empty body when Content-Type is application/json (e.g. DELETE requests without payload)
 fastify.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
   const raw = typeof body === 'string' ? body.trim() : '';

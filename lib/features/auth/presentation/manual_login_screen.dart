@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -342,19 +344,20 @@ class _ManualLoginScreenState extends ConsumerState<ManualLoginScreen> {
                 onPressed: _handleGoogleSignIn,
               ),
 
-              const SizedBox(height: 12),
+              if (!kIsWeb && Platform.isIOS) ...[
+                const SizedBox(height: 12),
 
-              // Shown on both iOS & Android temporarily for UI verification; restrict to Platform.isIOS when ready.
-              JoynButton(
-                text: widget.isSignUp ? 'Sign up with Apple' : 'Continue with Apple',
-                variant: JoynButtonVariant.outlined,
-                leadingIcon: const Icon(
-                  Icons.apple_rounded,
-                  size: 22,
-                  color: JoynColors.primary,
+                JoynButton(
+                  text: widget.isSignUp ? 'Sign up with Apple' : 'Continue with Apple',
+                  variant: JoynButtonVariant.outlined,
+                  leadingIcon: const Icon(
+                    Icons.apple_rounded,
+                    size: 22,
+                    color: JoynColors.primary,
+                  ),
+                  onPressed: _handleAppleSignIn,
                 ),
-                onPressed: _handleAppleSignIn,
-              ),
+              ],
 
               const Spacer(),
 
