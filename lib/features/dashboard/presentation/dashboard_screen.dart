@@ -204,6 +204,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   await _handleLogout();
                 },
               ),
+              ListTile(
+                leading: const Icon(Icons.delete_forever_rounded, color: JoynColors.error),
+                title: Text('Delete Account', style: JoynTypography.bodyLarge.copyWith(fontSize: 15, color: JoynColors.error, fontWeight: FontWeight.w700)),
+                subtitle: Text('Permanently delete your account & all businesses', style: JoynTypography.bodySmall.copyWith(fontSize: 12, color: JoynColors.secondaryText)),
+                onTap: () async {
+                  Navigator.pop(context);
+                  await _handleDeleteAccount();
+                },
+              ),
             ],
           ),
         ),
@@ -217,6 +226,83 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       await ref.read(authProvider.notifier).logout();
       if (mounted) {
         context.go('/onboarding');
+      }
+    }
+  }
+
+  Future<void> _handleDeleteAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: JoynColors.error.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.delete_forever_rounded, color: JoynColors.error, size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Delete Account Permanently?',
+                style: JoynTypography.titleMedium.copyWith(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'This will permanently delete your account, all businesses you own, and all associated sales, purchases, parties, inventory, and reports. This action cannot be undone.',
+          style: JoynTypography.bodyMedium.copyWith(color: JoynColors.secondaryText, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('Cancel', style: TextStyle(color: JoynColors.secondaryText, fontWeight: FontWeight.w600)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: JoynColors.error,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('Delete Permanently', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    );
+
+    final res = await ref.read(authProvider.notifier).deleteAccountApi();
+
+    if (mounted) {
+      Navigator.of(context, rootNavigator: true).pop();
+      if (res['success'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Account and all businesses deleted permanently.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        context.go('/onboarding');
+      } else {
+        _showSnack(res['message']?.toString() ?? 'Failed to delete account.', isError: true);
       }
     }
   }
@@ -1529,6 +1615,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0F172A),
               foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _handleDeleteAccount,
+            icon: const Icon(Icons.delete_forever_rounded, color: JoynColors.error),
+            label: const Text(
+              'Delete Account',
+              style: TextStyle(color: JoynColors.error, fontWeight: FontWeight.w700),
+            ),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: JoynColors.error),
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),

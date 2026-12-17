@@ -1238,6 +1238,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> logout() async {
     await ApiService.logoutBackend();
+    await _clearLocalSessionOnLogout();
+  }
+
+  Future<Map<String, dynamic>> deleteAccountApi() async {
+    final res = await ApiService.deleteAccount();
+    if (res['success'] == true) {
+      await _clearLocalSessionOnLogout();
+    }
+    return res;
+  }
+
+  Future<void> _clearLocalSessionOnLogout() async {
     await ApiService.clearToken();
     await ApiService.clearActiveBusinessId();
     await _storage?.clearActiveBusinessData(state.businessName);

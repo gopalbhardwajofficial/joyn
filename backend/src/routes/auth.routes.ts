@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify';
-import { sendOtpHandler, verifyOtpHandler, googleAuthHandler, appleAuthHandler, logoutHandler } from '../controllers/auth.controller.js';
+import { sendOtpHandler, verifyOtpHandler, googleAuthHandler, appleAuthHandler, logoutHandler, deleteAccountHandler } from '../controllers/auth.controller.js';
 
 export async function authRoutes(fastify: FastifyInstance) {
   fastify.post('/send-otp', sendOtpHandler);
@@ -7,4 +7,5 @@ export async function authRoutes(fastify: FastifyInstance) {
   fastify.post('/google', googleAuthHandler);
   fastify.post('/apple', appleAuthHandler);
   fastify.post('/logout', logoutHandler);
+  fastify.delete('/account', deleteAccountHandler);
 }

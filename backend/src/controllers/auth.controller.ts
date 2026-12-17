@@ -540,3 +540,45 @@ export async function logoutHandler(req: FastifyRequest, reply: FastifyReply) {
     return reply.send({ success: true, message: 'Session cleared.' });
   }
 }
+
+export async function deleteAccountHandler(req: FastifyRequest, reply: FastifyReply) {
+  const pool = getDbPool();
+  const client = await pool.connect();
+
+  try {
+    await req.jwtVerify();
+    const user = (req as any).user;
+    if (!user || !user.userId) {
+      client.release();
+      return reply.status(401).send({ success: false, message: 'Unauthorized.' });
+    }
+
+    await client.query('BEGIN');
+
+    // Remove team memberships & sessions tied to this user
+    await client.query(`DELETE FROM team_member_sessions WHERE user_id = $1`, [user.userId]).catch(() => {});
+    await client.query(`DELETE FROM team_members WHERE user_id = $1`, [user.userId]);
+
+    // Delete all owned businesses (cascades to items, parties, orders, payments, roles, etc.)
+    await client.query(`DELETE FROM business_profile WHERE owner_id = $1`, [user.userId]);
+
+    // Delete the user record
+    await client.query(`DELETE FROM users WHERE id = $1`, [user.userId]);
+
+    await client.query('COMMIT');
+    client.release();
+
+    return reply.send({
+      success: true,
+      message: 'Account and all associated businesses deleted permanently.',
+    });
+  } catch (error: any) {
+    await client.query('ROLLBACK').catch(() => {});
+    client.release();
+    console.error('Delete Account Error:', error);
+    return reply.status(500).send({
+      success: false,
+      message: error?.message || 'Failed to delete account.',
+    });
+  }
+}

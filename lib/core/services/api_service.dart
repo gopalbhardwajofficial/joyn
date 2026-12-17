@@ -171,6 +171,22 @@ class ApiService {
     } catch (_) {}
   }
 
+  /// Permanently delete the authenticated user's account and all owned businesses
+  static Future<Map<String, dynamic>> deleteAccount() async {
+    try {
+      final headers = await _getDeleteHeaders();
+      final response = await http
+          .delete(
+            Uri.parse('$baseUrl/auth/account'),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 20));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to delete account: $e'};
+    }
+  }
+
   /// Phase 1: GSTIN Auto-Lookup & Address Extraction
   static Future<Map<String, dynamic>> lookupGst(String gstin) async {
     try {
