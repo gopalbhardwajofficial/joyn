@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
+import '../../../core/utils/uuid_helper.dart';
 import '../../orders/models/sales_models.dart';
 import '../../orders/data/sales_repository.dart';
 import '../../Invoice/presentation/InvoicePreviewScreen.dart';
@@ -159,7 +160,7 @@ class _PaymentInScreenState extends State<PaymentInScreen> {
     }
 
     final payment = PaymentModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: generateUuidV4(),
       receiptNo: _receiptNo,
       date: _date,
       partyId: widget.party.id,

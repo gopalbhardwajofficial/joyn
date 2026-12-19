@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/theme/joyn_typography.dart';
+import '../../../core/utils/uuid_helper.dart';
 import '../../../core/widgets/joyn_button.dart';
 import '../../../core/widgets/custom_crop_dialog.dart';
 import '../../orders/models/sales_models.dart';
@@ -1023,7 +1024,7 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
         final createdAt = (existing is PartyModel) ? existing.createdAt : DateTime.now();
 
         final party = PartyModel(
-          id: _existingPartyId ?? DateTime.now().millisecondsSinceEpoch.toString(),
+          id: _existingPartyId ?? generateUuidV4(),
           name: _partyNameController.text.trim(),
           category: _selectedCategory ?? '',
           contactNumber: _contactNumberController.text.trim(),
@@ -1044,7 +1045,7 @@ class _AddNewPartyScreenState extends State<AddNewPartyScreen> {
         await _salesRepository.updateParty(party);
       } else {
         final party = PartyModel(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          id: generateUuidV4(),
           name: _partyNameController.text.trim(),
           category: _selectedCategory ?? '',
           contactNumber: _contactNumberController.text.trim(),

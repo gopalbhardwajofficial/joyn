@@ -95,12 +95,14 @@ class _Pressable extends StatefulWidget {
   const _Pressable({
     required this.child,
     required this.onTap,
+    this.onLongPress,
     this.scale = 0.97,
     this.borderRadius = 16,
   });
 
   final Widget child;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final double scale;
   final double borderRadius;
 
@@ -121,6 +123,12 @@ class _PressableState extends State<_Pressable> {
         HapticFeedback.selectionClick();
         widget.onTap();
       },
+      onLongPress: widget.onLongPress == null
+          ? null
+          : () {
+              HapticFeedback.mediumImpact();
+              widget.onLongPress!();
+            },
       child: AnimatedScale(
         scale: _pressed ? widget.scale : 1.0,
         duration: const Duration(milliseconds: 130),
@@ -1021,6 +1029,93 @@ class _PartyListScreenState extends State<PartyListScreen> {
         );
       }
     }
+  }
+
+  Future<void> _showPartyOptions(PartyModel party) async {
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4.5,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: JoynColors.border,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: JoynColors.primary.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(Icons.person_outline_rounded,
+                            size: 18, color: JoynColors.primary),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          party.name,
+                          style: JoynTypography.titleMedium.copyWith(
+                              fontSize: 16, fontWeight: FontWeight.w800),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  leading: const Icon(Icons.visibility_outlined,
+                      color: JoynColors.primary),
+                  title: Text(
+                    'View Details',
+                    style: JoynTypography.bodyMedium
+                        .copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _openPartyDetail(party);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.delete_outline_rounded,
+                      color: JoynColors.error),
+                  title: Text(
+                    'Delete',
+                    style: JoynTypography.bodyMedium.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: JoynColors.error,
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _deleteParty(party);
+                  },
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _editParty(PartyModel party) async {
@@ -2491,6 +2586,7 @@ class _PartyListScreenState extends State<PartyListScreen> {
 
     return _Pressable(
       onTap: () => _openPartyDetail(party),
+      onLongPress: () => _showPartyOptions(party),
       scale: 0.985,
       borderRadius: 16,
       child: Container(

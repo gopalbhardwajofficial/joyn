@@ -15,6 +15,7 @@ import '../../../core/constants/tax_rates.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
+import '../../../core/utils/uuid_helper.dart';
 import '../../../core/widgets/joyn_button.dart';
 import '../../orders/data/sales_repository.dart';
 import '../../orders/models/sales_models.dart';
@@ -990,9 +991,14 @@ class _CornerPainter extends CustomPainter {
 // MAIN SCREEN
 // =====================================================================
 class AddNewItemScreen extends StatefulWidget {
-  const AddNewItemScreen({super.key, this.existingItem});
+  const AddNewItemScreen({
+    super.key,
+    this.existingItem,
+    this.returnItemMap = false,
+  });
 
   final InventoryItemModel? existingItem;
+  final bool returnItemMap;
 
   @override
   State<AddNewItemScreen> createState() => _AddNewItemScreenState();
@@ -1118,6 +1124,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
     if (item == null) return;
 
     _itemNameController.text = item.name;
+    _skuController.text = item.sku;
     _qtyController.text = item.qty.toString();
     _hsnSacController.text = item.hsnSac;
     _buyingPriceController.text = item.purchasePrice.toString();
@@ -2233,10 +2240,10 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
 
     try {
       final item = InventoryItemModel(
-        id: widget.existingItem?.id ??
-            DateTime.now().millisecondsSinceEpoch.toString(),
+        id: widget.existingItem?.id ?? generateUuidV4(),
         name: _itemNameController.text.trim(),
         qty: int.tryParse(_qtyController.text.trim()) ?? 0,
+        sku: _skuController.text.trim(),
         barcode: _barcodeController.text.trim(),
         unit: _selectedUnit == 'Select Unit' ? 'Pcs' : _selectedUnit,
         category: _selectedCategory ?? '',
@@ -2266,47 +2273,13 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
       debugPrint('Saving item: ${item.toDb()}');
       debugPrint('Is Edit Mode: $_isEditMode');
 
+      InventoryItemModel savedItem = item;
       if (_isEditMode) {
         await _salesRepository.updateItem(item);
         debugPrint('Item updated successfully');
       } else {
-        await _salesRepository.insertItem(item);
+        savedItem = await _salesRepository.insertItem(item);
         debugPrint('Item inserted successfully');
-      }
-
-      // Sync with PostgreSQL Live Backend
-      try {
-        if (_isEditMode) {
-          ApiService.updateItem(item.id, {
-            'name': item.name,
-            'sku': item.barcode,
-            'selling_price': item.sellingPrice,
-            'purchase_price': item.purchasePrice,
-            'tax_rate': item.taxRatePercent,
-            'current_stock': item.stock,
-            'unit': item.unit,
-            'category': item.category,
-            'hsn_sac': item.hsnSac,
-            'item_code': item.itemCode,
-            'item_number': item.itemNumber,
-          }).catchError((_) => <String, dynamic>{});
-        } else {
-          ApiService.createItem({
-            'name': item.name,
-            'sku': item.barcode,
-            'selling_price': item.sellingPrice,
-            'purchase_price': item.purchasePrice,
-            'tax_rate': item.taxRatePercent,
-            'current_stock': item.stock,
-            'unit': item.unit,
-            'category': item.category,
-            'hsn_sac': item.hsnSac,
-            'item_code': item.itemCode,
-            'item_number': item.itemNumber,
-          }).catchError((_) => <String, dynamic>{});
-        }
-      } catch (e) {
-        debugPrint('API Item sync catch: $e');
       }
 
       final savedItems = await _salesRepository.getItems();
@@ -2324,7 +2297,24 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
 
       await Future.delayed(const Duration(milliseconds: 900));
 
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted) return;
+      if (widget.returnItemMap) {
+        Navigator.of(context).pop(<String, dynamic>{
+          'id': savedItem.id,
+          'name': savedItem.name,
+          'category': savedItem.category,
+          'unit': savedItem.unit,
+          'buyingPrice': savedItem.purchasePrice,
+          'sellingPrice': savedItem.sellingPrice,
+          'sku': savedItem.sku,
+          'barcode': savedItem.barcode,
+          'qty': savedItem.stock,
+          'hsnSac': savedItem.hsnSac,
+          'taxRatePercent': savedItem.taxRatePercent,
+        });
+      } else {
+        Navigator.of(context).pop(true);
+      }
     } catch (e) {
       debugPrint('Error saving item: $e');
       if (!mounted) return;
@@ -2348,7 +2338,9 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
   // =====================================================================
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: !_isSaving && !_showSuccessOverlay,
+      child: Scaffold(
       backgroundColor: JoynColors.background,
       extendBodyBehindAppBar: false,
       appBar: AppBar(
@@ -2358,7 +2350,10 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
         leading: Padding(
           padding: const EdgeInsets.only(left: 8),
           child: _Pressable(
-            onTap: () => Navigator.of(context).pop(),
+            onTap: () {
+              if (_isSaving || _showSuccessOverlay) return;
+              Navigator.of(context).pop();
+            },
             scale: 0.9,
             borderRadius: 22,
             child: Container(
@@ -2586,6 +2581,7 @@ class _AddNewItemScreenState extends State<AddNewItemScreen> {
               ),
             ),
         ],
+      ),
       ),
     );
   }

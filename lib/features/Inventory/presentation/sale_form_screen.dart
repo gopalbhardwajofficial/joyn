@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/joyn_colors.dart';
 import '../../../core/theme/joyn_typography.dart';
+import '../../../core/utils/uuid_helper.dart';
 import '../../orders/models/sales_models.dart';
 import '../../orders/data/sales_repository.dart';
 
@@ -253,7 +254,7 @@ class _SaleFormScreenState extends State<SaleFormScreen> {
     }
 
     final sale = SaleOrderModel(
-      id: widget.existingSale?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
+      id: widget.existingSale?.id ?? generateUuidV4(),
       invoiceNo: _invoiceNo,
       date: _date,
       paymentMode: _paymentMode,
